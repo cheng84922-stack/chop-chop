@@ -1309,10 +1309,10 @@ function entryIndexForPoint(id) {
   return -1;
 }
 /* 點聚合數字：只要放大後散得開（顯示座標不全相同），就置中該聚合
-   放大兩級（上限 zoom 17），即使目前 zoom>=15 也要放大散開，
+   放大兩級（上限 zoom 18，與主版一致），即使目前 zoom>=15 也要放大散開，
    不要直接跳清單（約略／共用座標點已抖動散開，放大就會變個別虛線圖示）。
    只有全部點顯示座標幾乎相同（同地點多章，約 10 公尺內，放大也
-   散不開）或已 zoom>=17 仍併在一起，才跳清單讓人選
+   散不開）或已 zoom>=18 仍併在一起，才跳清單讓人選
    （renderClusterSheet 在詳情區定義）。 */
 function onClusterTap(entry) {
   /* 先取消待執行的手勢檢查，免得 900ms 後 checkManualZoom
@@ -1333,7 +1333,7 @@ function onClusterTap(entry) {
       Math.cos(first.mapLat * Math.PI / 180);
     if (dLatM * dLatM + dLngM * dLngM > 100) { sameSpot = false; break; }
   }
-  if (sameSpot || zoom >= 17) {
+  if (sameSpot || zoom >= 18) {
     resetGestureZoom();
     /* 同地點多章跳清單選；下方清單也跟著變成目前地圖範圍 */
     if (mapRenderedView) { setListViewport(mapRenderedView); renderList(); }
@@ -1343,7 +1343,7 @@ function onClusterTap(entry) {
   state.mapFocus = null;
   state.mapManualView = {
     center: { lat: entry.lat, lng: entry.lng },
-    zoom: Math.min(17, zoom + 2)
+    zoom: Math.min(18, zoom + 2)
   };
   /* 點聚合選到這一區：清單跟著變成放大後地圖範圍內的章點 */
   setListViewport(state.mapManualView);
