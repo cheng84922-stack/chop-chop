@@ -514,6 +514,8 @@
    點擊先移到所在區／城市中心；約略座標（verification_note 含「位置約略」）
    圖示虛線邊，詳情顯示「位置約略，去前詢問」且不提供導航
    （避免導到區／城市中心），只留 Google Maps 查看用名稱搜尋。
+   同座標跨多個縣市的退回值（sharedCoords）比照約略點在地圖上散開＋
+   虛線邊，只動地圖顯示座標，清單距離、詳情、導航與標示都不變。
    蓋過的章地圖／清單圖示維持原色不變灰，右上角加小圓圈白勾。
    詳情與回報區有「章不在了」一鍵回報，直接寫 stamp_reports 待審核。
    活動已結束的章點保留不隱藏，標「已結束・可能還在」。離線地圖先不做。 */
@@ -750,6 +752,31 @@ function rowToPoint(r) {
     isReal: true, isSample: r.is_sample
   };
 }
+/* 同座標跨多個縣市（實測 2026-12-26：81 筆跨 21 縣市共用同一點
+   24.9891408,121.5402599，就是截圖的 76 團；另有兩組小團，
+   且未標「位置約略」）不可能是同一地點，是補座標時的退回值。
+   標 sharedCoords，地圖顯示時比照約略點散開＋虛線邊，不然放大到
+   建築層級還是一顆泡泡、點了也不散。只標顯示用：清單距離、詳情、
+   禁止導航、「位置約略」標示與資料本身都不變（那些照 approxCoords
+   判斷）。同一地點多章（同縣市，例如動物園）不標，維持同座標，
+   點泡泡開清單選。判斷要用全部資料（含紀念幣）算，篩選前先標好。 */
+function markSharedCoords(pts) {
+  var byCoords = {};
+  pts.forEach(function (p) {
+    if (!hasCoords(p)) return;
+    var key = p.lat + "," + p.lng;
+    (byCoords[key] || (byCoords[key] = [])).push(p);
+  });
+  Object.keys(byCoords).forEach(function (key) {
+    var group = byCoords[key];
+    if (group.length < 3) return;
+    var cities = {};
+    group.forEach(function (p) { cities[pointCity(p)] = 1; });
+    if (Object.keys(cities).length >= 2)
+      group.forEach(function (p) { p.sharedCoords = true; });
+  });
+  return pts;
+}
 function fetchPublishedPoints() {
   /* PostgREST 單次上限 1000 筆，資料已超過，分頁抓全部。
      連地址與 verification_note 一起抓（約略座標靠 verification_note
@@ -773,7 +800,7 @@ function fetchPublishedPoints() {
         if (rows.length < PAGE) {
           var seen = {}, out = [];
           all.forEach(function (r) { if (!seen[r.id]) { seen[r.id] = 1; out.push(rowToPoint(r)); } });
-          return out;
+          return markSharedCoords(out);
         }
         return next(offset + PAGE);
       });
@@ -1145,15 +1172,17 @@ function pxToLatLng(x, y, zoom) {
   };
 }
 var CLUSTER_RADIUS_PX = 42;
-/* 約略座標的顯示座標：很多約略點共用同一個區／城市中心 lat/lng，
-   不散開的話放大到建築層級還是一團數字、點了也不散。約略點在地圖上
+/* 約略／共用座標的顯示座標：很多約略點共用同一個區／城市中心 lat/lng，
+   同座標跨縣市的退回值（sharedCoords，未標約略）也共用同一點，
+   不散開的話放大到建築層級還是一團數字、點了也不散。這兩種點在地圖上
    依 id 做 deterministic hash（不用 Math.random，每次 render 位置一樣），
-   固定散在原約略中心周圍 200–550 公尺。mapLat/mapLng 只供地圖顯示與
+   固定散在原中心周圍 200–550 公尺。mapLat/mapLng 只供地圖顯示與
    聚合；p.lat/p.lng 原值保留，清單距離、詳情、禁止導航、「位置約略」
-   標示都不變，圖示維持虛線半透明。非約略點不抖動。 */
+   標示都不變，圖示維持虛線半透明。其他點不抖動，同地點多章維持
+   同座標（點泡泡開清單選）。 */
 function mapCoords(p) {
   if (p.mapLat !== undefined && p.mapLng !== undefined) return p;
-  if (!p.approxCoords || !hasCoords(p)) { p.mapLat = p.lat; p.mapLng = p.lng; return p; }
+  if ((!p.approxCoords && !p.sharedCoords) || !hasCoords(p)) { p.mapLat = p.lat; p.mapLng = p.lng; return p; }
   var s = String(p.id);
   var h1 = 2166136261, h2 = 4246732809; /* FNV-1a 兩組不同種子，角度和距離分開算 */
   for (var i = 0; i < s.length; i++) {
@@ -1174,8 +1203,8 @@ function mapCoords(p) {
   return p;
 }
 function clusterEntries(mapPlaces, zoom, keepSingleId) {
-  /* 聚合和標記定位都用顯示座標（約略點已抖動散開），
-     縮小仍併成數字圈，放大到約 zoom 15–16 約略點散成個別虛線圖示 */
+  /* 聚合和標記定位都用顯示座標（約略／共用座標點已抖動散開），
+     縮小仍併成數字圈，放大到約 zoom 15–17 逐層散成個別虛線圖示 */
   var items = mapPlaces.slice();
   items.forEach(mapCoords);
   items.sort(function (a, b) {
@@ -1263,7 +1292,7 @@ function entryIndexForPoint(id) {
 }
 /* 點聚合數字：只要放大後散得開（顯示座標不全相同），就置中該聚合
    放大兩級（上限 zoom 17），即使目前 zoom>=15 也要放大散開，
-   不要直接跳清單（約略點已抖動散開，放大就會變個別虛線圖示）。
+   不要直接跳清單（約略／共用座標點已抖動散開，放大就會變個別虛線圖示）。
    只有全部點顯示座標幾乎相同（同地點多章，約 10 公尺內，放大也
    散不開）或已 zoom>=17 仍併在一起，才跳清單讓人選
    （renderClusterSheet 在詳情區定義）。 */
@@ -1538,10 +1567,10 @@ function renderMap() {
         var p = entry.point;
         /* 地圖上的點和清單左邊一樣：同一個類別圖示、同一個顏色，去背透明底
            只留彩色圈＋圖示；蓋過的維持原色不變灰，右上角加小圓圈白勾
-           （約圖示 1/3）；約略座標虛線邊＋半透明。 */
+           （約圖示 1/3）；約略／共用座標虛線邊＋半透明。 */
         var color = contentColor(p);
         var got = !!state.collected[p.id];
-        var approx = !!p.approxCoords;
+        var approx = !!(p.approxCoords || p.sharedCoords);
         var size = isSelected ? 30 : 20;
         var icon = svgIcon(ICON_PATHS[typeOf(p) === "紀念幣" ? "coins" : CONTENT_ICON[p.contentCat]],
             isSelected ? 17 : 12, "currentColor", 2);
@@ -1732,15 +1761,17 @@ function approxCenterFor(p) {
   var view = cityCenterView([p]);
   return view ? { lat: view.center.lat, lng: view.center.lng, zoom: view.zoom } : null;
 }
-/* 這個章點在地圖上該移到哪：精確座標直接移過去放大；約略座標移到該
-   大概位置（縮放放寬）；沒座標移到所在區／城市中心，不只靠外開地圖，
-   Google Maps 連結在詳情作備用。 */
+/* 這個章點在地圖上該移到哪：精確座標直接移過去放大；約略／共用座標
+   移到圖示實際畫的散開位置（縮放放寬，圖示才在畫面中）；沒座標移到
+   所在區／城市中心，不只靠外開地圖，Google Maps 連結在詳情作備用。 */
 function focusForPoint(p) {
   if (!p) return null;
-  if (hasCoords(p) && !p.approxCoords)
+  if (hasCoords(p) && !p.approxCoords && !p.sharedCoords)
     return { id: p.id, lat: p.lat, lng: p.lng, zoom: 16, approx: false };
-  if (hasCoords(p))
-    return { id: p.id, lat: p.lat, lng: p.lng, zoom: 13, approx: true };
+  if (hasCoords(p)) {
+    var disp = mapCoords(p);
+    return { id: p.id, lat: disp.mapLat, lng: disp.mapLng, zoom: 13, approx: true };
+  }
   var center = approxCenterFor(p);
   if (!center) return null;
   return { id: p.id, lat: center.lat, lng: center.lng, zoom: center.zoom, approx: true };
@@ -2039,7 +2070,7 @@ function snapshotPoints() {
   rows.forEach(function (r) {
     if (r && r.id && !seen[r.id]) { seen[r.id] = 1; out.push(rowToPoint(r)); }
   });
-  return out;
+  return markSharedCoords(out);
 }
 function useSnapshotOrDemo(empty) {
   var snap = snapshotPoints();
