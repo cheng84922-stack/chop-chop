@@ -1152,7 +1152,8 @@ function cityCenterView(results) {
 }
 /* ---------- 聚合（縮小變數字，像 Google Maps） ----------
    資料只會越來越多，縮小時每個章點都畫圖示會疊成一團看不懂。
-   依目前縮放把螢幕上靠太近（42px 內）的章點併成一個數字圈，
+   依目前縮放把螢幕上靠太近的章點併成一個數字圈（半徑隨 zoom
+   縮小，見 clusterRadiusPx），
    點數字放大兩級慢慢散開；放大到同地點還併在一起（例如動物園
    一個座標 24 個章）點數字就跳清單選。選中的章點永遠單獨畫，
    不會被併掉。座標還沒補的章點本來就不上地圖，不進聚合。 */
@@ -1171,7 +1172,23 @@ function pxToLatLng(x, y, zoom) {
     lng: x / scale * 360 - 180
   };
 }
-var CLUSTER_RADIUS_PX = 42;
+/* 聚合半徑隨縮放縮小（2026-12-26 Una「放大也不會把數字展開」）：
+   固定 42px 在 zoom 15 約 180 公尺內全併成一顆，放大到街道層級
+   還是一團數字。zoom>=15 只併很近的點（15→16px、16→12px、
+   17→8px），同座標點距離 0 照樣併、點開清單選；縮小維持
+   42px 看地區總數。整數級之間線性內插，捏放途中不跳。 */
+function clusterRadiusPx(zoom) {
+  var stops = [[12, 42], [13, 38], [14, 28], [15, 16], [16, 12], [17, 8], [18, 6]];
+  if (!(zoom > 12)) return 42;
+  for (var i = 1; i < stops.length; i++) {
+    if (zoom <= stops[i][0]) {
+      var z0 = stops[i - 1][0], r0 = stops[i - 1][1];
+      var z1 = stops[i][0], r1 = stops[i][1];
+      return r0 + (r1 - r0) * (zoom - z0) / (z1 - z0);
+    }
+  }
+  return 6;
+}
 /* 約略／共用座標的顯示座標：很多約略點共用同一個區／城市中心 lat/lng，
    同座標跨縣市的退回值（sharedCoords，未標約略）也共用同一點，
    不散開的話放大到建築層級還是一團數字、點了也不散。這兩種點在地圖上
@@ -1215,9 +1232,10 @@ function clusterEntries(mapPlaces, zoom, keepSingleId) {
   var entries = [];
   /* 格子分桶加速：格子邊長＝聚合半徑，找鄰居只看自己和周圍 8 格，
      千點也不用每點掃全部（原本 O(n²) 會卡）。聚合規則不變：
-     仍以排序後第一個未用點為中心，42px 內的併進來，鄰居也依
-     原本排序處理，結果和以前完全一樣。 */
-  var cell = CLUSTER_RADIUS_PX;
+     仍以排序後第一個未用點為中心，半徑內的併進來，鄰居也依
+     原本排序處理。 */
+  var radius = clusterRadiusPx(zoom);
+  var cell = radius;
   var buckets = {};
   items.forEach(function (p, i) {
     var key = Math.floor(px[i].x / cell) + "," + Math.floor(px[i].y / cell);
@@ -1243,9 +1261,9 @@ function clusterEntries(mapPlaces, zoom, keepSingleId) {
     near.forEach(function (j) {
       if (j === i || used[j] || items[j].id === keepSingleId) return;
       var dx = px[j].x - px[i].x;
-      if (dx > CLUSTER_RADIUS_PX || dx < -CLUSTER_RADIUS_PX) return;
+      if (dx > radius || dx < -radius) return;
       var dy = px[j].y - px[i].y;
-      if (dx * dx + dy * dy <= CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX) {
+      if (dx * dx + dy * dy <= radius * radius) {
         used[j] = true;
         group.push(items[j]);
       }
@@ -1300,7 +1318,11 @@ function onClusterTap(entry) {
   /* 先取消待執行的手勢檢查，免得 900ms 後 checkManualZoom
      把剛放大的畫面／清單拉回去 */
   cancelManualZoomCheck();
-  var zoom = mapRenderedView ? mapRenderedView.zoom : 11;
+  /* 有效縮放含還沒結算的手勢量：剛捏放完馬上點泡泡，mapRenderedView
+     還是舊縮放，用舊值 +2 會放得不夠、看起來沒散開 */
+  var zoom = mapRenderedView
+    ? Math.max(3, Math.min(18, mapRenderedView.zoom + pendingGestureZoomDelta))
+    : 11;
   var pts = entry.points;
   var first = mapCoords(pts[0]);
   var sameSpot = true;
@@ -1312,6 +1334,7 @@ function onClusterTap(entry) {
     if (dLatM * dLatM + dLngM * dLngM > 100) { sameSpot = false; break; }
   }
   if (sameSpot || zoom >= 17) {
+    resetGestureZoom();
     /* 同地點多章跳清單選；下方清單也跟著變成目前地圖範圍 */
     if (mapRenderedView) { setListViewport(mapRenderedView); renderList(); }
     renderClusterSheet(entry);
@@ -1339,6 +1362,33 @@ var manualZoomTimer = null;
 var mapGesturePointers = 0; /* 目前壓在地圖上的 pointer 數（拖移／捏放進行中） */
 var mapGesturePointerIds = {};
 var mapGestureTouch = false;
+/* 手勢縮放量（2026-12-26 Una「放大也不會把數字展開」根因）：
+   放大到建築層級畫面只剩一顆數字泡泡時，舊 checkManualZoom 因
+   可用標記太少（cands<3／最遠對<70px）直接放棄，永遠不重新
+   聚合。改成手勢本身就記帳：捏放兩指距離比、滾輪、＋－按鈕、
+   雙擊／雙點都累計 zoom 變化量，標記反推不出來時用這個量
+   ＋單一標記（或舊中心）重算，放大後一定重新聚合散開。
+   小幅縮放先累計，夠 0.35 級才重掛，不會捏一點就跳。 */
+var pendingGestureZoomDelta = 0;
+var mapPointerPos = {};
+var pinchLastDist = null;
+var touchPinchLastDist = null;
+var lastTap = null;
+function noteGestureZoom(delta) {
+  if (isFinite(delta)) pendingGestureZoomDelta += delta;
+}
+function resetGestureZoom() {
+  pendingGestureZoomDelta = 0;
+  pinchLastDist = null;
+  touchPinchLastDist = null;
+  lastTap = null;
+}
+function pointerDist() {
+  var ids = Object.keys(mapPointerPos);
+  if (ids.length !== 2) return null;
+  var a = mapPointerPos[ids[0]], b = mapPointerPos[ids[1]];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
 function scheduleManualZoomCheck() {
   clearTimeout(manualZoomTimer);
   /* 停手後約 900ms 才檢查：連續捏放／滾輪／慣性滑動中途不觸發，
@@ -1356,31 +1406,200 @@ function onMapPointerDown(e) {
     mapGesturePointerIds[e.pointerId] = true;
     mapGesturePointers++;
   }
+  mapPointerPos[e.pointerId] = { x: e.clientX, y: e.clientY, downX: e.clientX, downY: e.clientY, downT: Date.now() };
+  pinchLastDist = pointerDist(); /* 兩指剛放下：記起始距離 */
+  cancelManualZoomCheck();
+}
+function onMapPointerMove(e) {
+  if (!mapPointerPos[e.pointerId]) return;
+  mapPointerPos[e.pointerId].x = e.clientX;
+  mapPointerPos[e.pointerId].y = e.clientY;
+  if (mapGesturePointers === 2) {
+    var d = pointerDist();
+    if (d && pinchLastDist) noteGestureZoom(Math.log2(d / pinchLastDist));
+    if (d) pinchLastDist = d;
+  }
   cancelManualZoomCheck();
 }
 function onMapPointerUp(e) {
   if (!mapGesturePointerIds[e.pointerId]) return;
+  var wasPinch = mapGesturePointers >= 2;
+  var down = mapPointerPos[e.pointerId];
   delete mapGesturePointerIds[e.pointerId];
+  delete mapPointerPos[e.pointerId];
+  pinchLastDist = null;
   mapGesturePointers = Math.max(0, mapGesturePointers - 1);
+  /* 觸控雙點放大（地圖元件雙點 +1 級）：dblclick 在手機不一定觸發，
+     自己記兩次輕點；滑鼠走 dblclick，不在這裡重複記 */
+  if (!wasPinch && mapGesturePointers === 0 && down &&
+      Date.now() - down.downT < 300 &&
+      Math.hypot(e.clientX - down.downX, e.clientY - down.downY) < 12 &&
+      !(e.target.closest && e.target.closest("button")) &&
+      (e.pointerType === "touch" || e.pointerType === "pen")) {
+    var now = Date.now();
+    if (lastTap && now - lastTap.t < 350 &&
+        Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+      noteGestureZoom(1);
+      lastTap = null;
+    } else {
+      lastTap = { t: now, x: e.clientX, y: e.clientY };
+    }
+  }
   if (mapGesturePointers > 0) { cancelManualZoomCheck(); return; } /* 捏放還有一指在地圖上 */
   mapGestureTouch = false; /* pointer 全放開了，touch 旗標一併清掉免得卡住 */
   scheduleManualZoomCheck();
 }
-function onMapTouchStart() {
+function onMapTouchStart(e) {
   mapGestureTouch = true;
+  /* pointer 事件已在記捏放就不要用 touch 重複記；只有 pointer
+     不支援的瀏覽器（mapGesturePointers<2）才用 touch 距離 */
+  if (mapGesturePointers < 2 && e.touches && e.touches.length === 2) {
+    touchPinchLastDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY);
+  }
+  cancelManualZoomCheck();
+}
+function onMapTouchMove(e) {
+  if (touchPinchLastDist && e.touches && e.touches.length === 2) {
+    var d = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY);
+    if (d) noteGestureZoom(Math.log2(d / touchPinchLastDist));
+    if (d) touchPinchLastDist = d;
+  }
   cancelManualZoomCheck();
 }
 function onMapTouchEnd(e) {
   if (!mapGestureTouch) return;
+  if (!e.touches || e.touches.length < 2) touchPinchLastDist = null;
   if (e.touches && e.touches.length > 0) { cancelManualZoomCheck(); return; }
   mapGestureTouch = false;
   mapGesturePointerIds = {}; /* touch 全放開了，pointer 記錄一併清掉免得卡住 */
   mapGesturePointers = 0;
+  mapPointerPos = {};
+  pinchLastDist = null;
   scheduleManualZoomCheck();
 }
-function onMapWheel() {
+function onMapWheel(e) {
+  /* 滾輪縮放量估計（MapLibre 滾輪約 1/450 級/px、觸控板捏放
+     ctrl+滾輪約 1/100）：標記夠多時以反推為準，這只是標記太少
+     時的備援，小誤差只影響重掛後的精確縮放、不影響散開 */
+  var delta = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
+  noteGestureZoom(-delta * (e.ctrlKey ? 1 / 100 : 1 / 450));
   /* 滾輪沒有結束事件：每滾一次就把檢查往後推，停滾約 900ms 後才跑 */
   scheduleManualZoomCheck();
+}
+function onMapClick(e) {
+  /* 地圖 ＋－ 按鈕每次 ±1 級：記帳後排檢查，畫面只剩一顆泡泡
+     也能靠這個量重新聚合 */
+  if (!e.target.closest) return;
+  if (e.target.closest(".maplibregl-ctrl-zoom-in")) {
+    noteGestureZoom(1);
+    scheduleManualZoomCheck();
+  } else if (e.target.closest(".maplibregl-ctrl-zoom-out")) {
+    noteGestureZoom(-1);
+    scheduleManualZoomCheck();
+  }
+}
+function onMapDblClick(e) {
+  if (e.target.closest && e.target.closest(".maplibregl-ctrl")) return;
+  noteGestureZoom(e.shiftKey ? -1 : 1);
+  scheduleManualZoomCheck();
+}
+/* 從標記螢幕位置＋手勢縮放量反推目前中心／縮放。
+   標記夠多（任兩顆相距夠遠，含畫面外標記——DOM 位置一樣準）
+   就用最遠對算精確縮放，並把地圖旋轉角度一併算進中心反推
+   （旋轉過的地圖舊版驗證不過就放棄，放大也不散開）。
+   標記太少（放大到只剩一顆泡泡、甚至零顆）改用手勢記帳的
+   pendingDelta＋單一標記定中心；連一顆都沒有就用舊中心。
+   回傳 {center, zoom, measured}，measured 表示縮放是標記量到的。 */
+function resolveManualView(cands, nearCands, box, renderedView, pendingDelta) {
+  if (cands.length >= 2) {
+    /* 找相距最遠的一對算縮放倍率：最遠對一定在座標極值附近，
+       只拿 x／y／x+y／x−y 的最小最大候選（最多 8 個）互相配對，
+       O(n) 就夠，不用千點兩兩比。 */
+    var extremeCands = [];
+    [function (c) { return c.px.x; },
+     function (c) { return c.px.y; },
+     function (c) { return c.px.x + c.px.y; },
+     function (c) { return c.px.x - c.px.y; }].forEach(function (score) {
+      var lo = cands[0], hi = cands[0];
+      cands.forEach(function (c) {
+        if (score(c) < score(lo)) lo = c;
+        if (score(c) > score(hi)) hi = c;
+      });
+      if (extremeCands.indexOf(lo) < 0) extremeCands.push(lo);
+      if (extremeCands.indexOf(hi) < 0) extremeCands.push(hi);
+    });
+    var a = null, b = null, best = 0;
+    extremeCands.forEach(function (x) {
+      extremeCands.forEach(function (y) {
+        var d = Math.hypot(x.px.x - y.px.x, x.px.y - y.px.y);
+        if (d > best) { best = d; a = x; b = y; }
+      });
+    });
+    var screenDist = (a && b) ? Math.hypot(a.sx - b.sx, a.sy - b.sy) : 0;
+    if (a && b && best >= 70 && screenDist >= 30) {
+      var zoomDelta = Math.log2(screenDist / best);
+      if (Math.abs(zoomDelta) <= 5) {
+        var newZoom = Math.abs(zoomDelta) < 0.03
+          ? renderedView.zoom
+          : Math.max(3, Math.min(18, renderedView.zoom + zoomDelta));
+        /* 旋轉角：螢幕上 a→b 方向減世界座標 a→b 方向 */
+        var theta = Math.atan2(b.sy - a.sy, b.sx - a.sx) -
+          Math.atan2(b.px.y - a.px.y, b.px.x - a.px.x);
+        var cos = Math.cos(theta), sin = Math.sin(theta);
+        /* 中心用離畫面最近的標記反推，誤差最小 */
+        var anchor = nearCands.length ? nearCands[0] : a;
+        var anchorPx = worldPx(anchor.e.lat, anchor.e.lng, newZoom);
+        var relX = anchor.sx - box.width / 2;
+        var relY = anchor.sy - box.height / 2;
+        var centerPx = {
+          x: anchorPx.x - (cos * relX + sin * relY),
+          y: anchorPx.y - (-sin * relX + cos * relY)
+        };
+        /* 拿畫面附近標記驗證預測位置（含旋轉）；對不起來
+           （標記還在動畫中）就不採信，往下走手勢量備援 */
+        var checkSet = nearCands.length >= 2 ? nearCands : cands;
+        var ok = 0;
+        checkSet.forEach(function (c) {
+          var p = worldPx(c.e.lat, c.e.lng, newZoom);
+          var dx = p.x - centerPx.x, dy = p.y - centerPx.y;
+          var predX = box.width / 2 + cos * dx - sin * dy;
+          var predY = box.height / 2 + sin * dx + cos * dy;
+          if (Math.hypot(predX - c.sx, predY - c.sy) < 7) ok++;
+        });
+        if (ok / checkSet.length >= 0.7) {
+          return {
+            center: pxToLatLng(centerPx.x, centerPx.y, newZoom),
+            zoom: newZoom, measured: true
+          };
+        }
+        if (Math.abs(pendingDelta) < 0.35) return null;
+      } else if (Math.abs(pendingDelta) < 0.35) {
+        return null; /* 反推跳太多又沒手勢量佐證：不亂動 */
+      }
+    }
+  }
+  /* 備援：標記太少／反推不可信，用手勢記帳的縮放量。
+     一顆標記就夠定中心（已知縮放）；零顆用舊中心
+     （＋－／滾輪本來就繞中心縮放，捏放近似）。 */
+  if (!cands.length && !pendingDelta) return null;
+  var zoom2 = Math.max(3, Math.min(18, renderedView.zoom + pendingDelta));
+  var anchor2 = nearCands.length ? nearCands[0] : cands[0];
+  if (!anchor2) {
+    return {
+      center: { lat: renderedView.center.lat, lng: renderedView.center.lng },
+      zoom: zoom2, measured: false
+    };
+  }
+  var aPx = worldPx(anchor2.e.lat, anchor2.e.lng, zoom2);
+  var cPx = {
+    x: aPx.x - (anchor2.sx - box.width / 2),
+    y: aPx.y - (anchor2.sy - box.height / 2)
+  };
+  return { center: pxToLatLng(cPx.x, cPx.y, zoom2), zoom: zoom2, measured: false };
 }
 function checkManualZoom() {
   if (state.tab !== "map" || !mapHandle || !mapRenderedView) return;
@@ -1388,77 +1607,43 @@ function checkManualZoom() {
   if (mapGesturePointers > 0 || mapGestureTouch) { scheduleManualZoomCheck(); return; }
   var canvas = $("mapCanvas");
   var markers = canvas ? canvas.querySelectorAll(".maplibregl-marker") : [];
-  if (!markers.length || markers.length !== mapEntriesCache.length) return;
   var box = $("mapBox").getBoundingClientRect();
-  var cands = [];
-  mapEntriesCache.forEach(function (e, i) {
-    var r = markers[i].getBoundingClientRect();
-    if (!r.width && !r.height) return;
-    var sx = r.left + r.width / 2 - box.left;
-    var sy = r.bottom - box.top; /* 標記錨點在底部中央 */
-    /* 範圍放寬到框外 160px：移到章點稀疏的地區時，框內標記太少
-       會反推不出中心，框外附近的標記位置一樣準確，可以一起算 */
-    if (sx < -160 || sy < -160 || sx > box.width + 160 || sy > box.height + 160) return;
-    cands.push({ e: e, sx: sx, sy: sy, px: worldPx(e.lat, e.lng, mapRenderedView.zoom) });
-  });
-  if (cands.length < 3) return;
-  /* 找相距最遠的一對算縮放倍率：最遠對一定在座標極值附近，
-     只拿 x／y／x+y／x−y 的最小最大候選（最多 8 個）互相配對，
-     O(n) 就夠，不用千點兩兩比（原本 O(n²) 會卡）。 */
-  var extremeCands = [];
-  [function (c) { return c.px.x; },
-   function (c) { return c.px.y; },
-   function (c) { return c.px.x + c.px.y; },
-   function (c) { return c.px.x - c.px.y; }].forEach(function (score) {
-    var lo = cands[0], hi = cands[0];
-    cands.forEach(function (c) {
-      if (score(c) < score(lo)) lo = c;
-      if (score(c) > score(hi)) hi = c;
+  var cands = [], nearCands = [];
+  /* 標記數對不上（地圖還在掛）不直接放棄：cands 留空，
+     下面用手勢縮放量備援，放大照樣重新聚合 */
+  if (markers.length && markers.length === mapEntriesCache.length) {
+    mapEntriesCache.forEach(function (e, i) {
+      var r = markers[i].getBoundingClientRect();
+      if (!r.width && !r.height) return;
+      var sx = r.left + r.width / 2 - box.left;
+      var sy = r.bottom - box.top; /* 標記錨點在底部中央 */
+      var cand = { e: e, sx: sx, sy: sy, px: worldPx(e.lat, e.lng, mapRenderedView.zoom) };
+      cands.push(cand);
+      /* 畫面附近的標記拿來定中心／驗證；畫面外的只幫忙量縮放 */
+      if (sx >= -160 && sy >= -160 && sx <= box.width + 160 && sy <= box.height + 160)
+        nearCands.push(cand);
     });
-    if (extremeCands.indexOf(lo) < 0) extremeCands.push(lo);
-    if (extremeCands.indexOf(hi) < 0) extremeCands.push(hi);
-  });
-  var a = null, b = null, best = 0;
-  extremeCands.forEach(function (x) {
-    extremeCands.forEach(function (y) {
-      var d = Math.hypot(x.px.x - y.px.x, x.px.y - y.px.y);
-      if (d > best) { best = d; a = x; b = y; }
-    });
-  });
-  if (!a || best < 70) return;
-  var screenDist = Math.hypot(a.sx - b.sx, a.sy - b.sy);
-  if (screenDist < 30) return;
-  var zoomDelta = Math.log2(screenDist / best);
-  if (Math.abs(zoomDelta) > 5) return;
-  /* 反推的實際縮放（不四捨五入）：不管只更新清單還是重新聚合，
-     都用這個精確值，中心才不會跳。反推誤差極小（<0.03）當沒變。 */
-  var newZoom = Math.abs(zoomDelta) < 0.03
-    ? mapRenderedView.zoom
-    : Math.max(3, Math.min(18, mapRenderedView.zoom + zoomDelta));
+  }
+  var resolved = resolveManualView(
+    cands, nearCands, box, mapRenderedView, pendingGestureZoomDelta);
+  if (!resolved) return;
+  var center = resolved.center, newZoom = resolved.zoom;
+  if (!isFinite(center.lat) || !isFinite(center.lng) ||
+      center.lat < -85 || center.lat > 85 || center.lng < -180 || center.lng > 180) return;
   /* 和目前聚合數字所用縮放差多少：差不到 0.35 就不用重新聚合。
      一次捏一點點、停一下再捏，差值會累計，夠了才重掛一次。 */
   var clusterZoomDelta = newZoom -
     (mapClusterZoom === null ? mapRenderedView.zoom : mapClusterZoom);
-  /* 用 a 反推中心，再拿其他標記驗證預測位置 */
-  var aPx = worldPx(a.e.lat, a.e.lng, newZoom);
-  var centerPx = { x: aPx.x - (a.sx - box.width / 2), y: aPx.y - (a.sy - box.height / 2) };
-  var ok = 0, total = 0;
-  cands.forEach(function (c) {
-    var p = worldPx(c.e.lat, c.e.lng, newZoom);
-    var predX = p.x - centerPx.x + box.width / 2;
-    var predY = p.y - centerPx.y + box.height / 2;
-    total++;
-    if (Math.hypot(predX - c.sx, predY - c.sy) < 7) ok++;
-  });
-  if (total < 3 || ok / total < 0.7) return;
-  var center = pxToLatLng(centerPx.x, centerPx.y, newZoom);
-  if (!isFinite(center.lat) || !isFinite(center.lng) ||
-      center.lat < -85 || center.lat > 85 || center.lng < -180 || center.lng > 180) return;
   /* 只是點一下（中心幾乎沒移、縮放沒變）不算移動地圖，
-     不要把清單換成地圖範圍 */
+     不要把清單換成地圖範圍；量到的縮放量留著累計 */
   var oldCenterPx = worldPx(mapRenderedView.center.lat, mapRenderedView.center.lng, newZoom);
-  var shiftPx = Math.hypot(centerPx.x - oldCenterPx.x, centerPx.y - oldCenterPx.y);
-  if (Math.abs(clusterZoomDelta) < 0.35 && shiftPx < 28) return;
+  var newCenterPx = worldPx(center.lat, center.lng, newZoom);
+  var shiftPx = Math.hypot(newCenterPx.x - oldCenterPx.x, newCenterPx.y - oldCenterPx.y);
+  if (Math.abs(clusterZoomDelta) < 0.35 && shiftPx < 28) {
+    if (resolved.measured)
+      pendingGestureZoomDelta = newZoom - mapRenderedView.zoom;
+    return;
+  }
   state.mapFocus = null;
   state.mapManualView = { center: center, zoom: newZoom };
   /* 清單跟著變成目前地圖範圍內的章點（停手後才更新這一次） */
@@ -1470,6 +1655,7 @@ function checkManualZoom() {
        下次反推以它為準。慣性滑動可能還沒完全停，900ms 後
        再確認一次最終位置（沒再移動會在上面提早結束，不會一直跑）。 */
     mapRenderedView = { center: { lat: center.lat, lng: center.lng }, zoom: newZoom };
+    resetGestureZoom();
     scheduleManualZoomCheck();
     return;
   }
@@ -1492,6 +1678,7 @@ function destroyMap() {
   }
 }
 function renderMap() {
+  resetGestureZoom(); /* 程式重掛地圖：之前的手勢縮放量已結算／作廢 */
   if (state.tab !== "map") return;
   if (!state.mapOk) {
     $("mapCanvas").hidden = true;
@@ -2225,7 +2412,11 @@ $("sheet").addEventListener("click", function (e) {
    地圖元件攔截事件也不影響。 */
 $("mapBox").addEventListener("pointerdown", onMapPointerDown, { passive: true, capture: true });
 $("mapBox").addEventListener("touchstart", onMapTouchStart, { passive: true, capture: true });
+$("mapBox").addEventListener("touchmove", onMapTouchMove, { passive: true, capture: true });
 $("mapBox").addEventListener("wheel", onMapWheel, { passive: true, capture: true });
+$("mapBox").addEventListener("click", onMapClick, { passive: true, capture: true });
+$("mapBox").addEventListener("dblclick", onMapDblClick, { passive: true, capture: true });
+window.addEventListener("pointermove", onMapPointerMove, { passive: true, capture: true });
 window.addEventListener("pointerup", onMapPointerUp, { passive: true, capture: true });
 window.addEventListener("pointercancel", onMapPointerUp, { passive: true, capture: true });
 window.addEventListener("touchend", onMapTouchEnd, { passive: true, capture: true });
