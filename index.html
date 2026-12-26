@@ -31,7 +31,7 @@
   #app {
     --bg: #17181c; --surface: #212228; --surface2: #2a2b33;
     --text: #f2ede3; --dim: #a79f8f; --border: #3a3b44;
-    --accent: #c8402e; --on-accent: #fff7ee; --gold: #c6a15b;
+    --accent: #c8402e; --on-accent: #fff7ee; --gold: #c6a15b; --accent-text: #ff9a85;
     max-width: 42rem; margin: 0 auto;
     /* 最上面留一點空隙，不要滿屏貼頂；PWA 全螢幕時再加上瀏海安全區 */
     padding: calc(14px + env(safe-area-inset-top, 0px)) 10px 0;
@@ -130,9 +130,26 @@
   /* 地圖上的點：和清單左邊一樣的類別圖示（同圖同色），去背透明底、
      只留彩色圈＋圖示，陰影跟著圖形走不留白／灰圓盤；選中的放大＋名稱＋脈衝圈 */
   .map-badge {
+    position: relative;
     display: flex; align-items: center; justify-content: center;
     border-radius: 50%; background: transparent;
     filter: drop-shadow(0 1px 2px rgba(0,0,0,0.65));
+  }
+  /* 蓋過的章：圖示維持原色不變灰，右上角加小圓圈白勾（約圖示 1/3），
+     絕對定位不佔版面；清單圖示同款（.got-check），地圖上的再小一號 */
+  .got-check {
+    position: absolute; top: -4px; right: -4px; z-index: 2;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #c8402e; color: #fff; border: 1.5px solid var(--surface);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 8px; font-weight: 700; line-height: 1; pointer-events: none;
+  }
+  .map-badge .got-check {
+    top: -3px; right: -3px; width: 8px; height: 8px;
+    border-width: 1px; border-color: #fff; font-size: 6px;
+  }
+  .map-focus .map-badge .got-check {
+    top: -4px; right: -4px; width: 11px; height: 11px; font-size: 7px;
   }
   .map-focus { display: flex; flex-direction: column; align-items: center; gap: 3px; }
   .map-focus .map-badge { position: relative; }
@@ -185,12 +202,12 @@
     padding: 8px 10px; text-align: left; min-height: 52px;
   }
   .row-badge {
+    position: relative;
     width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%;
     border: 2px solid var(--border); color: var(--gold);
     display: flex; align-items: center; justify-content: center;
     font-size: 14px; font-weight: 700;
   }
-  .row-badge.got { color: #fff; transform: rotate(-6deg); }
   .no-coord { color: #c98a4b; }
   .row-main { flex: 1; min-width: 0; }
   .row-name {
@@ -264,6 +281,13 @@
     color: var(--on-accent); padding: 8px; font-size: 14px; font-weight: 600; min-height: 44px;
   }
   #submitReport:disabled { opacity: 0.6; }
+  /* 「章不在了」一鍵回報：點了直接送出待審核，不用填表 */
+  .gone-btn {
+    width: 100%; border-radius: 6px; padding: 8px; min-height: 44px;
+    border: 1px solid rgba(200,64,46,0.65); background: rgba(200,64,46,0.12);
+    color: var(--accent-text); font-size: 14px; font-weight: 700;
+  }
+  .gone-btn:disabled { opacity: 0.55; }
   ul.reports { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   ul.reports li { border-radius: 6px; background: var(--surface2); padding: 6px 8px; font-size: 12px; line-height: 1.5; }
   ul.reports .note { color: var(--dim); }
@@ -358,6 +382,7 @@
     border: 1px solid var(--border); border-radius: 6px; background: var(--surface2);
     padding: 10px 12px; font-size: 14px; min-height: 48px;
   }
+  #goneFromDetail { margin-top: 8px; }
   #reportFromDetail { width: 100%; padding: 6px; font-size: 12px; color: var(--dim); min-height: 40px; }
   .maps-actions { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .maps-actions a {
@@ -435,6 +460,7 @@
           </div>
           <input id="rNote" aria-label="回報補充說明" placeholder="補充（可不填）" />
           <button type="button" id="submitReport">送出回報</button>
+          <button type="button" class="gone-btn" id="quickGoneBtn" aria-label="章不在了，一鍵回報上面選的章點">「章不在了」一鍵回報</button>
           <ul class="reports" id="reportsList"></ul>
         </div>
       </div>
@@ -480,11 +506,13 @@
    五種章內容各一色，清單／地圖圖示／詳情同色（上面類別框框統一橘色，框內圖示和字同色）；點清單或地圖圖示，
    地圖移到該章點。地圖縮小時附近章點聚合成數字圈（外圈是五類顏色比例，
    像 Google Maps），點數字放大散開，同地點多章點數字跳清單選；自己捏放
-   縮放後也會重新聚合。沒座標的章點標「地圖未標」，點擊先移到所在區／
-   城市中心；約略座標（verification_note 含「位置約略」）圖示虛線邊，
-   詳情顯示「位置約略，去前詢問」且不提供導航（避免導到區／城市中心），
-   只留 Google Maps 查看用名稱搜尋。活動已結束的章點保留不隱藏，
-   標「已結束・可能還在」。離線地圖先不做。 */
+   縮放後也會重新聚合。沒座標的章點清單標「位置未取得」排最後，
+   點擊先移到所在區／城市中心；約略座標（verification_note 含「位置約略」）
+   圖示虛線邊，詳情顯示「位置約略，去前詢問」且不提供導航
+   （避免導到區／城市中心），只留 Google Maps 查看用名稱搜尋。
+   蓋過的章地圖／清單圖示維持原色不變灰，右上角加小圓圈白勾。
+   詳情與回報區有「章不在了」一鍵回報，直接寫 stamp_reports 待審核。
+   活動已結束的章點保留不隱藏，標「已結束・可能還在」。離線地圖先不做。 */
 
 var PLACE_CATS = ["宮廟", "店家", "公家機關"];
 var CONTENT_CATS = ["風景地標", "動物植物", "神明廟宇", "交通", "吉祥物／其他"];
@@ -546,10 +574,10 @@ var POINTS = [
 ];
 
 var THEMES = {
-  charcoal: { label: "深炭黑", map: "dark", vars: { "--bg": "#17181c", "--surface": "#212228", "--surface2": "#2a2b33", "--text": "#f2ede3", "--dim": "#a79f8f", "--border": "#3a3b44" } },
-  coffee: { label: "深咖啡", map: "dark", vars: { "--bg": "#211712", "--surface": "#2c2019", "--surface2": "#382a20", "--text": "#f5ead9", "--dim": "#b8a48c", "--border": "#4a382a" } },
-  sea: { label: "深海藍", map: "dark", vars: { "--bg": "#0e1f2b", "--surface": "#162c3c", "--surface2": "#1e3a4e", "--text": "#e8f0f2", "--dim": "#93aebd", "--border": "#2c4c61" } },
-  paper: { label: "淺米紙", map: "light", vars: { "--bg": "#f3ecdd", "--surface": "#fbf7ec", "--surface2": "#ece1c9", "--text": "#33291d", "--dim": "#7d6f5a", "--border": "#d8c9a8" } }
+  charcoal: { label: "深炭黑", map: "dark", vars: { "--bg": "#17181c", "--surface": "#212228", "--surface2": "#2a2b33", "--text": "#f2ede3", "--dim": "#a79f8f", "--border": "#3a3b44", "--accent-text": "#ff9a85" } },
+  coffee: { label: "深咖啡", map: "dark", vars: { "--bg": "#211712", "--surface": "#2c2019", "--surface2": "#382a20", "--text": "#f5ead9", "--dim": "#b8a48c", "--border": "#4a382a", "--accent-text": "#ff9a85" } },
+  sea: { label: "深海藍", map: "dark", vars: { "--bg": "#0e1f2b", "--surface": "#162c3c", "--surface2": "#1e3a4e", "--text": "#e8f0f2", "--dim": "#93aebd", "--border": "#2c4c61", "--accent-text": "#ff9a85" } },
+  paper: { label: "淺米紙", map: "light", vars: { "--bg": "#f3ecdd", "--surface": "#fbf7ec", "--surface2": "#ece1c9", "--text": "#33291d", "--dim": "#7d6f5a", "--border": "#d8c9a8", "--accent-text": "#a93226" } }
 };
 var STATUS_COLOR = {
   "正常": "#5b8c5a", "維護中": "#b07d2b", "活動限定": "#7a5fa8", "需消費": "#b07d2b",
@@ -604,14 +632,16 @@ function normalizeSearch(s) {
   /* 繁體搜尋字對到資料裡的日文漢字（沖繩→沖縄等）；東京都先縮成東京，
      免得搜「京都」把東京都的章點也撈進來。名古屋／仙台／札幌在資料裡
      是以愛知県／宮城県／北海道分區，搜城市名就對到該區全部。 */
-  return String(s).replace(/臺/g, "台").replace(/巿/g, "市")
+  return String(s).replace(/臺/g, "台").replace(/巿/g, "市").replace(/區/g, "区")
     .replace(/東京都/g, "東京")
     .replace(/沖繩/g, "沖縄").replace(/那霸/g, "那覇")
     .replace(/廣島/g, "広島").replace(/神戶/g, "神戸")
     .replace(/橫濱/g, "横浜")
     .replace(/名古屋/g, "愛知").replace(/仙台/g, "宮城")
     .replace(/札幌/g, "北海道")
-    .replace(/[\s　]+/g, "").toLowerCase();
+    /* 分隔符號拿掉：「日本東京」「台北大同」才對得到「日本・東京…」
+       「臺北市・大同區」這種地區寫法 */
+    .replace(/[\s　・·、,，.。\-_/／()（）]+/g, "").toLowerCase();
 }
 function monthsSince(dateStr) {
   if (!dateStr) return 0;
@@ -810,38 +840,70 @@ function myCounty() {
   Object.keys(votes).forEach(function (c) { if (votes[c] > bestV) { bestV = votes[c]; best = c; } });
   return best;
 }
-function filtered() {
-  var dist = distById();
-  function byDist(a, b) {
-    var da = dist[a.id], db = dist[b.id];
-    return (da === null || da === undefined ? Infinity : da) - (db === null || db === undefined ? Infinity : db);
+/* 搜尋比對名稱、地區與城市：搜「東京」清單就變東京的章點
+   （不維持附近清單），地圖也飛過去（renderMap 的搜尋範圍）。 */
+function matchesSearch(p, q) {
+  if (q === "") return true;
+  if (normalizeSearch(p.name).indexOf(q) >= 0) return true;
+  /* 地區比對再拿掉市／区／縣／府：「台北大同」對得到「臺北市・大同區」、
+     「新宿」對得到「新宿区」；名稱不拿掉，搜「市集」不會變搜「集」 */
+  var qPlace = q.replace(/[市区縣県府]/g, "");
+  if (qPlace === "") return false;
+  return normalizeSearch(p.district).replace(/[市区縣県府]/g, "").indexOf(qPlace) >= 0 ||
+    normalizeSearch(p.city || "").replace(/[市区縣県府]/g, "").indexOf(qPlace) >= 0;
+}
+/* 清單排序：有座標的依離中心近到遠；沒座標的標「位置未取得」排最後，
+   同為沒座標就依地區、名稱排（例如東京依區分組好找）。 */
+function sortForList(list, center) {
+  var c = center || origin();
+  return list.slice().sort(function (a, b) {
+    var aHas = hasCoords(a), bHas = hasCoords(b);
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    if (aHas) return distanceKm(c, a) - distanceKm(c, b);
+    var byDistrict = (a.district || "").localeCompare(b.district || "", "zh-Hant");
+    return byDistrict || (a.name || "").localeCompare(b.name || "", "zh-Hant");
+  });
+}
+/* 搜尋結果的排序中心：有座標就用結果中心，沒座標用城市中心
+   （東京目前多數沒座標），都沒有才用目前位置。 */
+function searchCenter(results) {
+  var withCoords = results.filter(hasCoords);
+  if (withCoords.length) {
+    var lat = 0, lng = 0;
+    withCoords.forEach(function (p) { lat += p.lat; lng += p.lng; });
+    return { lat: lat / withCoords.length, lng: lng / withCoords.length };
   }
+  var view = cityCenterView(results);
+  return view ? view.center : origin();
+}
+function filtered() {
   /* 使用者移動／縮放地圖或點聚合選到某一區後，清單跟著變成目前地圖
      範圍內的章點（保留印章／紀念幣、類別與搜尋篩選），依離地圖中心
      近到遠排；沒座標的章點不在地圖上，不進這個清單。 */
   if (state.listViewport) {
     var vp = state.listViewport;
-    return mapFiltered().filter(function (p) {
+    return sortForList(mapFiltered().filter(function (p) {
       return hasCoords(p) &&
         p.lat >= vp.latMin && p.lat <= vp.latMax &&
         p.lng >= vp.lngMin && p.lng <= vp.lngMax;
-    }).sort(function (a, b) {
-      return distanceKm(vp.center, a) - distanceKm(vp.center, b);
-    });
+    }), vp.center);
   }
   if (!hasCondition()) {
     var county = myCounty();
-    return points().filter(function (p) {
+    return sortForList(points().filter(function (p) {
       return typeOf(p) === state.itemType && pointCity(p) === county;
-    }).sort(byDist);
+    }), origin());
   }
   var q = normalizeSearch(state.search);
-  return points().filter(function (p) {
+  var results = points().filter(function (p) {
     return typeOf(p) === state.itemType &&
       (state.placeCat === "全部" || p.placeCat === state.placeCat) &&
       (state.contentCat === "全部" || p.contentCat === state.contentCat) &&
-      (q === "" || normalizeSearch(p.name).indexOf(q) >= 0 || normalizeSearch(p.district).indexOf(q) >= 0);
-  }).sort(byDist);
+      matchesSearch(p, q);
+  });
+  /* 有搜尋就依搜尋地區中心排（搜東京清單是東京、由東京中心往外），
+     只選分類沒搜尋才依目前位置排；沒座標的一律排最後。 */
+  return sortForList(results, q === "" ? origin() : searchCenter(results));
 }
 /* 地圖用的篩選：和清單不同，不限制目前縣市。沒搜尋時顯示全部有座標
    章點（只依印章／紀念幣、地點分類、內容類別），縮小地圖看得到
@@ -853,7 +915,7 @@ function mapFiltered() {
     return typeOf(p) === state.itemType &&
       (state.placeCat === "全部" || p.placeCat === state.placeCat) &&
       (state.contentCat === "全部" || p.contentCat === state.contentCat) &&
-      (q === "" || normalizeSearch(p.name).indexOf(q) >= 0 || normalizeSearch(p.district).indexOf(q) >= 0);
+      matchesSearch(p, q);
   });
 }
 /* 依地圖目前畫面（中心＋縮放＋地圖框大小）算出經緯度範圍，
@@ -940,15 +1002,29 @@ function renderLocateBtn() {
   btn.setAttribute("aria-label", state.myPos ? "回到目前位置" : "定位目前位置");
   btn.innerHTML = svgIcon(ICON_PATHS.locate, 15, "#2f6fd0", 2.2) + label;
 }
+/* 清單左邊的類別圖示（同地點聚合清單共用）：蓋過的維持原色不變灰，
+   右上角加小圓圈白勾（約圖示 1/3，絕對定位不影響版面）。 */
+function pointBadgeHtml(p) {
+  var got = !!state.collected[p.id];
+  var color = contentColor(p);
+  var icon = svgIcon(ICON_PATHS[typeOf(p) === "紀念幣" ? "coins" : CONTENT_ICON[p.contentCat]], 16, "currentColor", 1.9);
+  return '<span class="row-badge" style="border-color:' + color + ";color:" + color +
+    ";background:" + color + '1f" aria-hidden="true">' + icon +
+    (got ? '<span class="got-check">✓</span>' : "") + "</span>";
+}
 function renderList() {
   var list = filtered(), dist = distById();
   var coinCount = points().filter(function (p) { return typeOf(p) === "紀念幣"; }).length;
-  /* 地圖點數是全部有座標章點（不依目前縣市），和清單的縣市筆數分開寫，
-     免得看縮小的地圖以為只有雙北有座標；搜尋／篩選時地圖跟著篩，
-     點數比清單少是其餘章點座標還沒補（清單標「地圖未標」） */
+  var searchLabel = state.search.trim();
+  /* 地圖點數是全部有座標章點（不依目前縣市），和清單筆數分開寫，
+     免得看縮小的地圖以為只有雙北有座標；搜尋地區時清單標該地區
+     （例如「東京」清單），地圖點數比清單少是其餘章點座標還沒補
+     （清單標「位置未取得」排最後） */
   var onMap = mapFiltered().filter(hasCoords).length;
   $("countLine").textContent =
-    (state.listViewport ? "此範圍" : !hasCondition() ? myCounty() + "清單" : "") +
+    (state.listViewport ? "此範圍"
+      : searchLabel ? "「" + (searchLabel.length > 8 ? searchLabel.slice(0, 8) + "…" : searchLabel) + "」清單"
+      : !hasCondition() ? myCounty() + "清單" : "") +
     list.length + "個" + (state.itemType === "紀念幣" ? "紀念幣點" : "章點") +
     "・地圖" + (!hasCondition() ? "共" : "") + onMap + "點";
   var wrap = $("listWrap");
@@ -957,9 +1033,11 @@ function renderList() {
       ? "還沒有紀念幣資料，補上後會出現在這裡。"
       : state.listViewport
         ? "這個地圖範圍還沒有" + state.itemType + "，移動或縮小地圖試試。"
-        : (!hasCondition()
-          ? myCounty() + "還沒有" + state.itemType + "資料，搜尋其他地區試試。"
-          : "這個組合還沒有資料，換個分類試試。");
+        : searchLabel
+          ? "找不到「" + searchLabel + "」的" + state.itemType + "，換個地區、名稱或分類試試。"
+          : (!hasCondition()
+            ? myCounty() + "還沒有" + state.itemType + "資料，搜尋其他地區試試。"
+            : "這個組合還沒有資料，換個分類試試。");
     wrap.innerHTML = '<p class="empty">' + esc(msg) + "</p>";
     return;
   }
@@ -967,19 +1045,14 @@ function renderList() {
     var stale = monthsSince(p.lastRecord) >= 12;
     var d = dist[p.id];
     var got = !!state.collected[p.id];
-    var color = contentColor(p);
-    var badge = got ? "✓" : svgIcon(ICON_PATHS[typeOf(p) === "紀念幣" ? "coins" : CONTENT_ICON[p.contentCat]], 16, "currentColor", 1.9);
-    /* 清單圖示和地圖圖示同色；蓋過了就填滿該色白勾 */
-    var badgeStyle = got
-      ? "border-color:" + color + ";background:" + color
-      : "border-color:" + color + ";color:" + color + ";background:" + color + "1f";
-    return '<li><button type="button" class="row" data-open="' + esc(p.id) + '" aria-label="看詳情：' + esc(p.name) + '">' +
-      '<span class="row-badge' + (got ? " got" : "") + '" style="' + badgeStyle + '" aria-hidden="true">' + badge + "</span>" +
+    return '<li><button type="button" class="row" data-open="' + esc(p.id) + '" aria-label="看詳情：' + esc(p.name) +
+      (got ? (typeOf(p) === "紀念幣" ? "（已收集）" : "（已蓋章）") : "") + '">' +
+      pointBadgeHtml(p) +
       '<span class="row-main"><span class="row-name">' + esc(p.name) +
       (p.isSample ? '<span class="sample-tag">示意</span>' : "") + "</span>" +
       '<span class="row-sub">' + esc(p.district) +
       (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
-      (!hasCoords(p) ? '<span class="no-coord">・地圖未標</span>'
+      (!hasCoords(p) ? '<span class="no-coord">・位置未取得</span>'
         : p.approxCoords ? '<span class="no-coord">・位置約略</span>' : "") +
       (isEventEnded(p) ? '<span class="stale">・已結束・可能還在</span>' : "") +
       (typeOf(p) === "紀念幣" && p.coinPrice ? "・" + esc(p.coinPrice) : "") +
@@ -1298,7 +1371,8 @@ function renderMap() {
     return {
       label: e.kind === "me" ? "你在這裡"
         : e.kind === "cluster" ? "這一帶有 " + e.points.length + " 個章點"
-        : e.point.name.replace("示意・", ""),
+        : e.point.name.replace("示意・", "") +
+          (state.collected[e.point.id] ? (typeOf(e.point) === "紀念幣" ? "（已收集）" : "（已蓋章）") : ""),
       lat: e.lat, lng: e.lng
     };
   });
@@ -1316,21 +1390,21 @@ function renderMap() {
         if (entry.kind === "cluster") return clusterMarkerHtml(entry);
         var p = entry.point;
         /* 地圖上的點和清單左邊一樣：同一個類別圖示、同一個顏色，去背透明底
-           只留彩色圈＋圖示；蓋過了就填滿該色白勾；約略座標虛線邊＋半透明。 */
+           只留彩色圈＋圖示；蓋過的維持原色不變灰，右上角加小圓圈白勾
+           （約圖示 1/3）；約略座標虛線邊＋半透明。 */
         var color = contentColor(p);
         var got = !!state.collected[p.id];
         var approx = !!p.approxCoords;
         var size = isSelected ? 30 : 20;
-        var icon = got ? "✓"
-          : svgIcon(ICON_PATHS[typeOf(p) === "紀念幣" ? "coins" : CONTENT_ICON[p.contentCat]],
-              isSelected ? 17 : 12, "currentColor", 2);
+        var icon = svgIcon(ICON_PATHS[typeOf(p) === "紀念幣" ? "coins" : CONTENT_ICON[p.contentCat]],
+            isSelected ? 17 : 12, "currentColor", 2);
         var badge = '<span class="map-badge" style="width:' + size + "px;height:" + size +
-          "px;color:" + (got ? "#fff" : color) +
-          ";background:" + (got ? color : "transparent") +
+          "px;color:" + color +
+          ";background:transparent" +
           ";border:2px " + (approx ? "dashed" : "solid") + " " + color +
           (approx ? ";opacity:.82" : "") +
-          (got ? ";font-size:" + (isSelected ? 15 : 11) + "px;font-weight:700" : "") +
-          '">' + icon + "</span>";
+          '">' + icon +
+          (got ? '<span class="got-check" aria-hidden="true">✓</span>' : "") + "</span>";
         if (!isSelected) return badge;
         /* 選中的點放大、加脈衝圈和名稱，一眼看出地圖跑到哪個章點 */
         return '<span class="map-focus" style="color:' + color + '">' +
@@ -1369,7 +1443,9 @@ function refreshMapTab() {
   state.mapManualView = null;
   state.listViewport = null;
   renderItemSwitch(); renderPlaceRow(); renderContentGrid();
-  renderList(); scheduleMap();
+  renderList();
+  $("listWrap").scrollTop = 0; /* 換篩選清單從頭看 */
+  scheduleMap();
 }
 
 /* ---------- 護照 ---------- */
@@ -1422,9 +1498,19 @@ function renderReportOptions() {
   }).join("");
   sel.value = value;
 }
+/* 「章不在了」一鍵回報（紀念幣點改說紀念幣）：詳情與回報區共用，
+   點了直接送既有 stamp_reports 待審核，不用填表。 */
+function goneLabel(p) { return typeOf(p) === "紀念幣" ? "紀念幣不在了" : "章不在了"; }
+function hasReportedGone(p) {
+  return state.reports.some(function (r) {
+    return r.status === "已撤除" && (r.note || "").indexOf("不在了") >= 0 &&
+      (r.pointId ? r.pointId === p.id : r.pointName === p.name);
+  });
+}
 function renderReports() {
   $("reportsList").innerHTML = state.reports.map(function (r) {
-    return "<li>" + esc(r.pointName) + "・" + esc(r.status) + "・" + esc(r.condition) +
+    return "<li>" + esc(r.pointName) + "・" + esc(r.status) +
+      (r.condition && r.condition !== "未取得" ? "・" + esc(r.condition) : "") +
       (r.note ? '<span class="note">・' + esc(r.note) + "</span>" : "") +
       '<span class="state">' + esc(r.state) + "</span></li>";
   }).join("");
@@ -1445,6 +1531,19 @@ function renderMore() {
   var btn = $("submitReport");
   btn.disabled = state.sendingReport;
   btn.textContent = state.sendingReport ? "送出中…" : "送出回報";
+  var quick = $("quickGoneBtn");
+  var sel = null;
+  points().forEach(function (x) { if (x.id === $("rPoint").value) sel = x; });
+  if (sel) {
+    var done = hasReportedGone(sel);
+    quick.disabled = state.sendingReport || done;
+    quick.textContent = state.sendingReport ? "送出中…"
+      : done ? "已回報「" + goneLabel(sel) + "」・待審核"
+      : "「" + goneLabel(sel) + "」一鍵回報";
+    quick.setAttribute("aria-label", done
+      ? "已回報" + goneLabel(sel) + "，待審核"
+      : goneLabel(sel) + "，一鍵回報上面選的章點");
+  }
 }
 
 /* ---------- 分頁 ---------- */
@@ -1576,15 +1675,11 @@ function renderClusterSheet(entry) {
     '<button type="button" id="closeSheet" aria-label="關閉清單">關閉</button></div>' +
     '<div class="sheet-body"><ul class="points">' + list.map(function (p) {
       var got = !!state.collected[p.id];
-      var color = contentColor(p);
-      var badge = got ? "✓" : svgIcon(ICON_PATHS[typeOf(p) === "紀念幣" ? "coins" : CONTENT_ICON[p.contentCat]], 16, "currentColor", 1.9);
-      var badgeStyle = got
-        ? "border-color:" + color + ";background:" + color
-        : "border-color:" + color + ";color:" + color + ";background:" + color + "1f";
       var d = dist[p.id];
       return '<li><button type="button" class="row" data-cluster-open="' + esc(p.id) +
-        '" aria-label="看詳情：' + esc(p.name) + '">' +
-        '<span class="row-badge' + (got ? " got" : "") + '" style="' + badgeStyle + '" aria-hidden="true">' + badge + "</span>" +
+        '" aria-label="看詳情：' + esc(p.name) +
+        (got ? (typeOf(p) === "紀念幣" ? "（已收集）" : "（已蓋章）") : "") + '">' +
+        pointBadgeHtml(p) +
         '<span class="row-main"><span class="row-name">' + esc(p.name) + "</span>" +
         '<span class="row-sub">' + esc(p.district) +
         (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
@@ -1644,7 +1739,7 @@ function renderDetail() {
       ? "已標在上面的地圖上"
       : hasCoords(p)
         ? '<span class="no-coord">位置約略，去前詢問</span>（地圖上是大概位置）'
-        : '<span class="no-coord">位置約略，去前詢問</span>（還沒座標，地圖先移到所在區／城市中心）') +
+        : '<span class="no-coord">位置未取得，去前詢問</span>（還沒座標，地圖先移到所在區／城市中心）') +
     "</dd></div>" +
     "<div><dt>時間</dt><dd>" + esc(p.hours) + "</dd></div>" +
     "<div><dt>條件</dt><dd>" + esc(p.rule) + "</dd></div>" +
@@ -1673,6 +1768,12 @@ function renderDetail() {
         svgIcon(ICON_PATHS.route, 16, contentColor(p), 1.9) + "導航過去</a>"
       : "") +
     "</div>" +
+    '<button type="button" class="gone-btn" id="goneFromDetail"' +
+    (state.sendingReport || hasReportedGone(p) ? " disabled" : "") +
+    ' aria-label="' + (hasReportedGone(p) ? "已回報" + goneLabel(p) + "，待審核" : goneLabel(p) + "，一鍵回報") + '">' +
+    (state.sendingReport ? "送出中…"
+      : hasReportedGone(p) ? "已回報「" + goneLabel(p) + "」・待審核"
+      : "「" + goneLabel(p) + "」一鍵回報") + "</button>" +
     '<button type="button" id="reportFromDetail">' + (isCoin ? "狀況不對？回報 →" : "章況不對？回報 →") + "</button>";
   wrap.hidden = false;
   $("closeSheet").addEventListener("click", closeDetail);
@@ -1680,6 +1781,7 @@ function renderDetail() {
   if (stampBtn) stampBtn.addEventListener("click", function () { stamp(p); });
   $("photoBtn").addEventListener("click", function () { $("photoInput").click(); });
   $("photoInput").addEventListener("change", function (e) { onPhoto(e, p); });
+  $("goneFromDetail").addEventListener("click", function () { reportGone(p); });
   $("reportFromDetail").addEventListener("click", function () {
     state.rPoint = p.id;
     state.selectedId = null;
@@ -1700,6 +1802,7 @@ function stamp(p) {
   setNotice((typeOf(p) === "紀念幣" ? "已收集" : "已蓋章") + "：" + p.name.replace("示意・", ""));
   renderDetail();
   renderList();
+  if (state.tab === "map") renderMap(); /* 地圖圖示右上角小勾立刻出現 */
 }
 function onPhoto(e, p) {
   var file = e.target.files && e.target.files[0];
@@ -1824,16 +1927,15 @@ function afterData() {
 }
 
 /* ---------- 回報送出 ---------- */
-function submitReport() {
-  var pts = points();
-  var p = null;
-  pts.forEach(function (x) { if (x.id === $("rPoint").value) p = x; });
-  if (!p) p = pts[0];
+/* 一般回報表與「章不在了」一鍵回報共用同一條路：寫 stamp_reports、
+   review_status 待審核；送出中兩邊按鈕都鎖住，成功／失敗都說清楚，
+   不假裝成功。 */
+function sendReport(p, rStatus, rCondition, note, successMsg, onSuccess) {
   if (!p || state.sendingReport) return;
   state.sendingReport = true;
+  state.rPoint = p.id;
   renderMore();
-  var rStatus = $("rStatus").value, rCondition = $("rCondition").value;
-  var note = $("rNote").value.trim();
+  if (state.selectedId) renderDetail();
   fetch(SUPABASE_URL + "/rest/v1/stamp_reports", {
     method: "POST",
     headers: {
@@ -1853,18 +1955,36 @@ function submitReport() {
   }).then(function (res) {
     if (!res.ok) throw new Error("stamp_reports " + res.status);
     state.reports.unshift({
-      id: Date.now(), pointName: p.name, status: rStatus,
+      id: Date.now(), pointId: p.id, pointName: p.name, status: rStatus,
       condition: rCondition, note: note, state: "待審核"
     });
     save("chopchop-reports", state.reports);
-    $("rNote").value = "";
-    setNotice("回報已送出，待審核");
+    if (onSuccess) onSuccess();
+    setNotice(successMsg);
   }).catch(function () {
     setNotice("回報送出失敗，請檢查網路再試一次");
   }).then(function () {
     state.sendingReport = false;
     renderMore();
+    if (state.selectedId) renderDetail();
   });
+}
+function selectedReportPoint() {
+  var pts = points(), p = null;
+  pts.forEach(function (x) { if (x.id === $("rPoint").value) p = x; });
+  return p || pts[0] || null;
+}
+function submitReport() {
+  sendReport(selectedReportPoint(), $("rStatus").value, $("rCondition").value,
+    $("rNote").value.trim(), "回報已送出，待審核",
+    function () { $("rNote").value = ""; });
+}
+/* 一鍵回報章不在了：狀態已撤除、章面未取得（章都不在了沒章面可評），
+   說明寫明一鍵回報，審核的人一看就懂；已回報過就不再重送。 */
+function reportGone(p) {
+  if (!p || hasReportedGone(p)) return;
+  sendReport(p, "已撤除", "未取得", goneLabel(p) + "（一鍵回報）",
+    "已回報「" + goneLabel(p) + "」：" + p.name.replace("示意・", "") + "，待審核");
 }
 
 /* ---------- 事件 ---------- */
@@ -1875,7 +1995,10 @@ $("search").addEventListener("input", function (e) {
   state.listViewport = null; /* 搜尋時清單是搜尋結果（含沒座標的），不綁地圖範圍 */
   state.mapToSearch = state.search.trim() !== "";
   if (!state.mapToSearch) state.lastSearchView = null;
+  /* 搜尋地區清單立刻跟著變該區（例如東京），從清單最上面看起；
+     地圖隨後飛過去，清空搜尋回目前縣市清單 */
   renderList();
+  $("listWrap").scrollTop = 0;
   scheduleMap();
 });
 $("itemSwitch").addEventListener("click", function (e) {
@@ -1932,8 +2055,12 @@ $("reportToggle").addEventListener("click", function () {
   state.reportOpen = !state.reportOpen;
   renderMore();
 });
-$("rPoint").addEventListener("change", function (e) { state.rPoint = e.target.value; });
+$("rPoint").addEventListener("change", function (e) {
+  state.rPoint = e.target.value;
+  renderMore(); /* 一鍵回報按鈕跟著換成這個章點的狀態 */
+});
 $("submitReport").addEventListener("click", submitReport);
+$("quickGoneBtn").addEventListener("click", function () { reportGone(selectedReportPoint()); });
 $("themeGrid").addEventListener("click", function (e) {
   var btn = e.target.closest("[data-theme]");
   if (!btn) return;
