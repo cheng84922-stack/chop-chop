@@ -6,6 +6,10 @@
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="data:," />
 <title>ChopChop 集章地圖</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1a120b">
+<link rel="apple-touch-icon" href="icon.svg">
+
 <meta name="description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="ChopChop 集章地圖" />
@@ -392,9 +396,6 @@
     padding: 8px 6px; font-size: 14px; font-weight: 600; min-height: 44px;
   }
 </style>
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1a120b">
-<link rel="apple-touch-icon" href="icon.svg">
 </head>
 <body>
 <div id="app">
@@ -1144,11 +1145,43 @@ function pxToLatLng(x, y, zoom) {
   };
 }
 var CLUSTER_RADIUS_PX = 42;
+/* 約略座標的顯示座標：很多約略點共用同一個區／城市中心 lat/lng，
+   不散開的話放大到建築層級還是一團數字、點了也不散。約略點在地圖上
+   依 id 做 deterministic hash（不用 Math.random，每次 render 位置一樣），
+   固定散在原約略中心周圍 200–550 公尺。mapLat/mapLng 只供地圖顯示與
+   聚合；p.lat/p.lng 原值保留，清單距離、詳情、禁止導航、「位置約略」
+   標示都不變，圖示維持虛線半透明。非約略點不抖動。 */
+function mapCoords(p) {
+  if (p.mapLat !== undefined && p.mapLng !== undefined) return p;
+  if (!p.approxCoords || !hasCoords(p)) { p.mapLat = p.lat; p.mapLng = p.lng; return p; }
+  var s = String(p.id);
+  var h1 = 2166136261, h2 = 4246732809; /* FNV-1a 兩組不同種子，角度和距離分開算 */
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619);
+    h2 = Math.imul(h2 ^ (c + i + 1), 16777619);
+  }
+  /* 再混一次（murmur3 finalizer）：id 只差尾巴幾碼時也散得均勻，
+     不會擠在同一個方向 */
+  h1 ^= h1 >>> 16; h1 = Math.imul(h1, 2246822519); h1 ^= h1 >>> 13;
+  h2 ^= h2 >>> 16; h2 = Math.imul(h2, 3266489917); h2 ^= h2 >>> 13;
+  var angle = ((h1 >>> 0) / 4294967296) * Math.PI * 2;
+  /* 距離用面積均勻分布（200–550 公尺），免得都擠在中心附近 */
+  var distM = Math.sqrt(200 * 200 + ((h2 >>> 0) / 4294967296) * (550 * 550 - 200 * 200));
+  p.mapLat = p.lat + Math.cos(angle) * distM / 111320;
+  p.mapLng = p.lng + Math.sin(angle) * distM /
+    (111320 * Math.max(0.2, Math.cos(p.lat * Math.PI / 180)));
+  return p;
+}
 function clusterEntries(mapPlaces, zoom, keepSingleId) {
-  var items = mapPlaces.slice().sort(function (a, b) {
-    return a.lat - b.lat || a.lng - b.lng;
+  /* 聚合和標記定位都用顯示座標（約略點已抖動散開），
+     縮小仍併成數字圈，放大到約 zoom 15–16 約略點散成個別虛線圖示 */
+  var items = mapPlaces.slice();
+  items.forEach(mapCoords);
+  items.sort(function (a, b) {
+    return a.mapLat - b.mapLat || a.mapLng - b.mapLng;
   });
-  var px = items.map(function (p) { return worldPx(p.lat, p.lng, zoom); });
+  var px = items.map(function (p) { return worldPx(p.mapLat, p.mapLng, zoom); });
   var used = items.map(function () { return false; });
   var entries = [];
   /* 格子分桶加速：格子邊長＝聚合半徑，找鄰居只看自己和周圍 8 格，
@@ -1165,7 +1198,7 @@ function clusterEntries(mapPlaces, zoom, keepSingleId) {
     if (used[i]) return;
     used[i] = true;
     if (p.id === keepSingleId) {
-      entries.push({ kind: "point", point: p, lat: p.lat, lng: p.lng });
+      entries.push({ kind: "point", point: p, lat: p.mapLat, lng: p.mapLng });
       return;
     }
     var group = [p];
@@ -1189,10 +1222,11 @@ function clusterEntries(mapPlaces, zoom, keepSingleId) {
       }
     });
     if (group.length === 1) {
-      entries.push({ kind: "point", point: p, lat: p.lat, lng: p.lng });
+      entries.push({ kind: "point", point: p, lat: p.mapLat, lng: p.mapLng });
     } else {
+      /* 聚合中心用顯示座標平均，數字圈落在散開後那一團的中心 */
       var lat = 0, lng = 0;
-      group.forEach(function (g) { lat += g.lat; lng += g.lng; });
+      group.forEach(function (g) { lat += g.mapLat; lng += g.mapLng; });
       entries.push({
         kind: "cluster", points: group,
         lat: lat / group.length, lng: lng / group.length
@@ -1227,12 +1261,28 @@ function entryIndexForPoint(id) {
   }
   return -1;
 }
-/* 點聚合數字：還散得開就放大兩級到那一帶；已經放大到同地點
-   還併在一起，就跳清單讓人選（renderClusterSheet 在詳情區定義） */
+/* 點聚合數字：只要放大後散得開（顯示座標不全相同），就置中該聚合
+   放大兩級（上限 zoom 17），即使目前 zoom>=15 也要放大散開，
+   不要直接跳清單（約略點已抖動散開，放大就會變個別虛線圖示）。
+   只有全部點顯示座標幾乎相同（同地點多章，約 10 公尺內，放大也
+   散不開）或已 zoom>=17 仍併在一起，才跳清單讓人選
+   （renderClusterSheet 在詳情區定義）。 */
 function onClusterTap(entry) {
+  /* 先取消待執行的手勢檢查，免得 900ms 後 checkManualZoom
+     把剛放大的畫面／清單拉回去 */
+  cancelManualZoomCheck();
   var zoom = mapRenderedView ? mapRenderedView.zoom : 11;
-  var spread = clusterEntries(entry.points, 16, null).length;
-  if (zoom >= 15 || (zoom >= 13 && spread === 1)) {
+  var pts = entry.points;
+  var first = mapCoords(pts[0]);
+  var sameSpot = true;
+  for (var i = 1; i < pts.length; i++) {
+    var p = mapCoords(pts[i]);
+    var dLatM = (p.mapLat - first.mapLat) * 111320;
+    var dLngM = (p.mapLng - first.mapLng) * 111320 *
+      Math.cos(first.mapLat * Math.PI / 180);
+    if (dLatM * dLatM + dLngM * dLngM > 100) { sameSpot = false; break; }
+  }
+  if (sameSpot || zoom >= 17) {
     /* 同地點多章跳清單選；下方清單也跟著變成目前地圖範圍 */
     if (mapRenderedView) { setListViewport(mapRenderedView); renderList(); }
     renderClusterSheet(entry);
@@ -1241,7 +1291,7 @@ function onClusterTap(entry) {
   state.mapFocus = null;
   state.mapManualView = {
     center: { lat: entry.lat, lng: entry.lng },
-    zoom: Math.min(16, zoom + 2)
+    zoom: Math.min(17, zoom + 2)
   };
   /* 點聚合選到這一區：清單跟著變成放大後地圖範圍內的章點 */
   setListViewport(state.mapManualView);
