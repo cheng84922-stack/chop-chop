@@ -478,9 +478,10 @@
    地圖移到該章點。地圖縮小時附近章點聚合成數字圈（外圈是五類顏色比例，
    像 Google Maps），點數字放大散開，同地點多章點數字跳清單選；自己捏放
    縮放後也會重新聚合。沒座標的章點標「地圖未標」，點擊先移到所在區／
-   城市中心；約略座標（coordinate_precision=approx）圖示虛線邊，
-   詳情顯示「位置約略，去前詢問」，Google Maps 查看／導航作備用
-   （資料若有地址或連結欄位自動優先用）。 */
+   城市中心；約略座標（verification_note 含「位置約略」）圖示虛線邊，
+   詳情顯示「位置約略，去前詢問」且不提供導航（避免導到區／城市中心），
+   只留 Google Maps 查看用名稱搜尋。活動已結束的章點保留不隱藏，
+   標「已結束・可能還在」。離線地圖先不做。 */
 
 var PLACE_CATS = ["宮廟", "店家", "公家機關"];
 var CONTENT_CATS = ["風景地標", "動物植物", "神明廟宇", "交通", "吉祥物／其他"];
@@ -647,9 +648,10 @@ function toPlaceCat(category, name, slug) {
   return "公家機關";
 }
 /* 座標是否約略：資料流程補的大概座標（地址／地名定位不到時用區或城市中心）
-   會標在 coordinate_precision（exact／approx）；也接受其他常見欄位名與寫法，
-   前端據此顯示「位置約略，去前詢問」，地圖圖示改虛線邊。 */
+   標在 verification_note（含「位置約略」字樣）；也接受其他常見欄位名與寫法。
+   前端據此顯示「位置約略，去前詢問」、地圖圖示改虛線邊，且不提供導航。 */
 function isApproxRow(r) {
+  if (typeof r.verification_note === "string" && r.verification_note.indexOf("位置約略") >= 0) return true;
   var fields = ["coordinate_precision", "coordinates_precision", "location_precision",
     "position_precision", "geo_precision", "coordinate_type", "location_type",
     "is_approximate", "coordinate_is_approximate", "is_approx", "approximate"];
@@ -659,6 +661,22 @@ function isApproxRow(r) {
     if (typeof v === "string" && /approx|rough|約略|大概|區中心|城市中心|district|city/i.test(v)) return true;
   }
   return false;
+}
+/* 活動是否已結束：只看活動限定章點。條件／時間文字寫明「已結束」，
+   或「至 YYYY-MM-DD」的結束日已過（還有未來的至日期就不算結束，
+   免得兌換期還在跑時誤標）。已結束的章點保留顯示、不隱藏，
+   只加標「已結束・可能還在」，因為印章可能還放著。 */
+function isEventEnded(p) {
+  if (!p || p.status !== "活動限定") return false;
+  var text = (p.rule || "") + " " + (p.hours || "");
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var re = /至\s*(20\d{2})[-/](\d{1,2})[-/](\d{1,2})/g, m, latest = null;
+  while ((m = re.exec(text)) !== null) {
+    var d = new Date(+m[1], +m[2] - 1, +m[3]);
+    if (!latest || d > latest) latest = d;
+  }
+  if (latest) return latest < today;
+  return /已結束|已於[^。；]*結束/.test(text);
 }
 function rowToPoint(r) {
   var seriesName = null;
@@ -697,9 +715,9 @@ function rowToPoint(r) {
 }
 function fetchPublishedPoints() {
   /* PostgREST 單次上限 1000 筆，資料已超過，分頁抓全部。
-     先試著連地址／Google Maps 連結／座標精確度欄位一起抓（資料流程補上
-     address、google_maps_url、coordinate_precision 後自動生效）；
-     欄位還不存在時請求會失敗，退回原本欄位重抓，不影響顯示。 */
+     連地址與 verification_note 一起抓（約略座標靠 verification_note
+     含「位置約略」判斷）；欄位若不存在請求會失敗，退回原本欄位重抓，
+     不影響顯示。 */
   var BASE = "id,slug,name,place_category,stamp_content_category,city,district,latitude,longitude,where_to_stamp,opening_hours_text,conditions_text,stamp_status,stamp_condition,source_name,source_url,last_recorded_update_date,item_type,coin_price_text,coin_design_text,is_sample,stamp_point_series(stamp_series(name))";
   var PAGE = 1000;
   function run(extra) {
@@ -707,7 +725,7 @@ function fetchPublishedPoints() {
     function next(offset) {
       return fetch(
         SUPABASE_URL + "/rest/v1/stamp_points?select=" + BASE +
-          (extra ? ",address,google_maps_url,coordinate_precision" : "") +
+          (extra ? ",address,verification_note" : "") +
           "&is_published=eq.true&order=last_recorded_update_date.desc.nullslast,id.asc&limit=" + PAGE + "&offset=" + offset,
         { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + SUPABASE_PUBLISHABLE_KEY } }
       ).then(function (res) {
@@ -914,6 +932,7 @@ function renderList() {
       (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
       (!hasCoords(p) ? '<span class="no-coord">・地圖未標</span>'
         : p.approxCoords ? '<span class="no-coord">・位置約略</span>' : "") +
+      (isEventEnded(p) ? '<span class="stale">・已結束・可能還在</span>' : "") +
       (typeOf(p) === "紀念幣" && p.coinPrice ? "・" + esc(p.coinPrice) : "") +
       "・更新 " + esc(p.lastRecord || "未取得") +
       (stale ? '<span class="stale">・久未更新，可能已不在</span>' : "") +
@@ -1428,7 +1447,8 @@ function googleMapsUrl(p) {
   return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(mapsQuery(p));
 }
 function googleDirectionsUrl(p) {
-  /* 約略座標不要拿來導航（那只是區／城市中心），用名稱讓 Google 找正確地點 */
+  /* 只給精確座標的章點用（詳情已擋下約略／沒座標的，不顯示導航按鈕）；
+     有地址時用名稱＋地址，沒地址用精確座標當目的地。 */
   var dest = hasCoords(p) && !p.approxCoords && !p.address ? p.lat + "," + p.lng : mapsQuery(p);
   return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(dest);
 }
@@ -1497,6 +1517,7 @@ function renderClusterSheet(entry) {
         '<span class="row-sub">' + esc(p.district) +
         (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
         (p.approxCoords ? '<span class="no-coord">・位置約略</span>' : "") +
+        (isEventEnded(p) ? '<span class="stale">・已結束・可能還在</span>' : "") +
         "</span></span>" +
         '<span class="status-pill" style="background:' + (STATUS_COLOR[p.status] || "#8a8578") + '">' + esc(p.status) + "</span>" +
         "</button></li>";
@@ -1518,6 +1539,10 @@ function renderDetail() {
   var sourceHtml = (p.sourceUrl && /^https?:\/\//i.test(p.sourceUrl))
     ? '<a href="' + esc(p.sourceUrl) + '" target="_blank" rel="noreferrer">' + esc(p.source) + "</a>"
     : esc(p.source);
+  /* 位置約略（或還沒座標）禁止導航：座標只是區／城市中心，導過去會走錯地方。
+     這種章點不顯示導航按鈕，只標「位置約略，去前詢問」（上面地圖列），
+     Google Maps 查看保留，用名稱搜尋找正確地點。 */
+  var canNavigate = hasCoords(p) && !p.approxCoords;
   sheet.setAttribute("aria-label", "詳情：" + p.name);
   sheet.innerHTML =
     '<div class="grab"></div>' +
@@ -1537,6 +1562,7 @@ function renderDetail() {
     '<dl class="detail">' +
     "<div><dt>" + (isCoin ? "狀況" : "章況") + '</dt><dd><span class="status-pill" style="background:' +
       (STATUS_COLOR[p.status] || "#8a8578") + '">' + esc(p.status) + "</span>" +
+      (isEventEnded(p) ? '<span class="stale" style="margin-left:6px">已結束・可能還在，去前詢問</span>' : "") +
       (!isCoin ? '<span style="margin-left:6px">章面' + esc(p.condition) + "</span>" : "") + "</dd></div>" +
     (isCoin && p.coinPrice ? "<div><dt>價格</dt><dd>" + esc(p.coinPrice) + "</dd></div>" : "") +
     (isCoin && p.coinDesign ? "<div><dt>圖案</dt><dd>" + esc(p.coinDesign) + "</dd></div>" : "") +
@@ -1567,11 +1593,14 @@ function renderDetail() {
     '<button type="button" id="photoBtn" aria-label="拍照存證（可選）">拍照（可選）</button>' +
     '<input type="file" id="photoInput" accept="image/*" capture="environment" hidden aria-label="選擇蓋章照片" />' +
     "</div>" +
-    '<div class="maps-actions">' +
+    '<div class="maps-actions"' + (canNavigate ? "" : ' style="grid-template-columns:1fr"') + ">" +
     '<a href="' + esc(googleMapsUrl(p)) + '" target="_blank" rel="noreferrer" aria-label="在 Google Maps 查看：' + esc(p.name) + '">' +
     svgIcon(ICON_PATHS.pin, 16, contentColor(p), 1.9) + "Google Maps 查看</a>" +
-    '<a href="' + esc(googleDirectionsUrl(p)) + '" target="_blank" rel="noreferrer" aria-label="用 Google Maps 導航到：' + esc(p.name) + '">' +
-    svgIcon(ICON_PATHS.route, 16, contentColor(p), 1.9) + "導航過去</a></div>" +
+    (canNavigate
+      ? '<a href="' + esc(googleDirectionsUrl(p)) + '" target="_blank" rel="noreferrer" aria-label="用 Google Maps 導航到：' + esc(p.name) + '">' +
+        svgIcon(ICON_PATHS.route, 16, contentColor(p), 1.9) + "導航過去</a>"
+      : "") +
+    "</div>" +
     '<button type="button" id="reportFromDetail">' + (isCoin ? "狀況不對？回報 →" : "章況不對？回報 →") + "</button>";
   wrap.hidden = false;
   $("closeSheet").addEventListener("click", closeDetail);
