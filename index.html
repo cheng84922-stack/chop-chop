@@ -25,7 +25,9 @@
     --bg: #17181c; --surface: #212228; --surface2: #2a2b33;
     --text: #f2ede3; --dim: #a79f8f; --border: #3a3b44;
     --accent: #c8402e; --on-accent: #fff7ee; --gold: #c6a15b;
-    max-width: 42rem; margin: 0 auto; padding: 0 10px;
+    max-width: 42rem; margin: 0 auto;
+    /* 最上面留一點空隙，不要滿屏貼頂；PWA 全螢幕時再加上瀏海安全區 */
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 10px 0;
     height: 100vh; height: 100dvh;
     display: flex; flex-direction: column;
     background: var(--bg); color: var(--text);
@@ -47,17 +49,18 @@
 
   /* ---- 地圖清單 ---- */
   .search-row {
-    margin-top: 6px; flex-shrink: 0;
+    margin: 0 0 6px; flex-shrink: 0;
     display: flex; align-items: center; gap: 8px;
   }
   #search {
     flex: 1 1 auto; min-width: 0;
     border: 1px solid var(--border); border-radius: 6px;
     background: var(--surface); color: var(--text);
-    padding: 6px 8px; font-size: 14px; outline: none;
+    /* 字體 16px：iOS 點輸入框時不會自動放大整個畫面 */
+    padding: 6px 8px; font-size: 16px; outline: none;
   }
   #search::placeholder { color: var(--dim); }
-  .filter-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; flex-shrink: 0; }
+  .filter-row { display: flex; align-items: center; gap: 6px; padding: 0 0 6px; flex-shrink: 0; }
   .item-switch {
     display: flex; flex-shrink: 0; overflow: hidden;
     border: 1px solid var(--border); border-radius: 999px;
@@ -244,7 +247,8 @@
   .report-body select, .report-body input {
     width: 100%; border: 1px solid var(--border); border-radius: 6px;
     background: var(--surface2); color: var(--text);
-    padding: 6px 8px; font-size: 14px; outline: none;
+    /* 同搜尋框：16px 避免 iOS 點輸入時自動放大畫面 */
+    padding: 6px 8px; font-size: 16px; outline: none;
   }
   .report-body input::placeholder { color: var(--dim); }
   .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -356,7 +360,7 @@
     padding: 8px 6px; font-size: 14px; font-weight: 600; min-height: 44px;
   }
 </style>
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1a120b"><link rel="apple-touch-icon" href="icon.svg"><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script></head>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1a120b"><link rel="apple-touch-icon" href="icon.svg"></head>
 <body>
 <div id="app">
   <p class="banner" id="demoEmpty" hidden>資料庫已接上，還沒有正式章點，先看示意資料。</p>
@@ -368,15 +372,16 @@
 
   <!-- 功能一：地圖清單 -->
   <section id="tab-map" class="fill" aria-label="地圖清單">
-    <div class="search-row">
-      <input id="search" aria-label="搜尋地點" placeholder="搜尋地點或地區" autocomplete="off" />
-      <p id="countLine"></p>
-    </div>
+    <!-- 順序：印章類別兩行（印章／紀念幣＋地點分類、內容類別），再來才是輸入地區 -->
     <div class="filter-row">
       <div class="item-switch" role="group" aria-label="選擇印章或紀念幣" id="itemSwitch"></div>
       <div class="place-row" role="group" aria-label="地點分類" id="placeRow"></div>
     </div>
     <div class="content-grid" role="group" aria-label="印章內容圖示選擇" id="contentGrid"></div>
+    <div class="search-row">
+      <input id="search" aria-label="搜尋地點" placeholder="搜尋地點或地區" autocomplete="off" />
+      <p id="countLine"></p>
+    </div>
     <div class="fill">
       <div id="mapBox">
         <div id="mapCanvas"></div>
@@ -1861,6 +1866,48 @@ renderList();
 renderMap();
 loadPoints();
 locate(false);
+</script>
+<script>
+"use strict";
+/* PWA 自動更新：程式更新後，舊版自動清掉換新版，不用手動刪 App 重裝。
+   只在 PWA 版（有 manifest 的那份）啟用，Muse 裡看的這份不跑。
+   做法：開頁、回到前景、每小時都向伺服器檢查 sw.js 有沒有新版
+   （updateViaCache:"none"，不吃瀏覽器舊快取）；發現新版就叫它立刻
+   接管（SKIP_WAITING），接管完成自動重新整理一次，用戶直接看到新版。
+   搭配的 sw.js 每次發布要換快取名稱（例如 chopchop-v2、v3…），並在
+   activate 時刪掉其他舊名稱的快取、skipWaiting＋clients.claim，
+   這樣舊程式的快取會被清乾淨；蓋章紀錄在 localStorage，不受影響。 */
+(function () {
+  if (!("serviceWorker" in navigator)) return;
+  if (!document.querySelector('link[rel="manifest"]')) return;
+  var reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+      function checkUpdate() { reg.update().catch(function () {}); }
+      function wake(worker) {
+        if (worker) worker.postMessage({ type: "SKIP_WAITING" });
+      }
+      wake(reg.waiting);
+      reg.addEventListener("updatefound", function () {
+        var fresh = reg.installing;
+        if (!fresh) return;
+        fresh.addEventListener("statechange", function () {
+          if (fresh.state === "installed" && navigator.serviceWorker.controller) wake(fresh);
+        });
+      });
+      checkUpdate();
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) checkUpdate();
+      });
+      window.setInterval(checkUpdate, 60 * 60 * 1000);
+    }).catch(function () { /* 註冊失敗就照常當一般網頁用 */ });
+  });
+})();
 </script>
 </body>
 </html>
