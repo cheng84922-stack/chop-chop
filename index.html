@@ -472,8 +472,11 @@
    再讀 Supabase stamp_points 已發布（分頁抓全部）更新，連不上就繼續用快照；
    回報寫 stamp_reports 待審核；
    蓋章紀錄存手機 localStorage。地圖台灣繁中標籤 zh_TW、自動定位目前位置；
-   預設只顯示自己縣市，沒定位預設臺北市，搜尋其他區域才跨縣市，
-   地圖跟著移到搜尋結果的範圍，清空搜尋回目前位置（沒定位回臺北市）。
+   清單預設只顯示自己縣市（沒定位預設臺北市），但地圖顯示全部有座標章點
+   （只依印章／紀念幣與類別篩選，不依目前縣市），縮小看得到全臺聚合；
+   使用者移動／縮放地圖或點聚合選到某一區，下方清單跟著變成目前地圖
+   範圍內的章點（保留類別篩選）；搜尋地區時清單與地圖一起篩該區、
+   地圖飛過去，清空搜尋回目前位置（沒定位回臺北市），地圖恢復全部章點。
    五種章內容各一色，清單／地圖圖示／詳情同色（上面類別框框統一橘色，框內圖示和字同色）；點清單或地圖圖示，
    地圖移到該章點。地圖縮小時附近章點聚合成數字圈（外圈是五類顏色比例，
    像 Google Maps），點數字放大散開，同地點多章點數字跳清單選；自己捏放
@@ -768,7 +771,8 @@ var state = {
   mapToSearch: false, /* 地圖目前跟著搜尋結果，還是回到目前位置 */
   lastSearchView: null,
   mapFocus: null, /* 點了清單／地圖圖示後，地圖移到該章點的位置（沒座標時移到所在城市） */
-  mapManualView: null, /* 點聚合數字放大、或自己縮放地圖後的位置；換篩選／搜尋／定位就清掉 */
+  mapManualView: null, /* 點聚合數字放大、或自己移動／縮放地圖後的位置；換篩選／搜尋／定位就清掉 */
+  listViewport: null, /* 使用者移動／縮放地圖或點聚合選區後，清單只顯示這個地圖範圍內的章點；換篩選／搜尋／定位就清掉，回到目前縣市清單 */
   dataState: "loading", /* loading / live / snapshot / demo-empty / demo-error */
   livePoints: [],
   sendingReport: false,
@@ -812,6 +816,19 @@ function filtered() {
     var da = dist[a.id], db = dist[b.id];
     return (da === null || da === undefined ? Infinity : da) - (db === null || db === undefined ? Infinity : db);
   }
+  /* 使用者移動／縮放地圖或點聚合選到某一區後，清單跟著變成目前地圖
+     範圍內的章點（保留印章／紀念幣、類別與搜尋篩選），依離地圖中心
+     近到遠排；沒座標的章點不在地圖上，不進這個清單。 */
+  if (state.listViewport) {
+    var vp = state.listViewport;
+    return mapFiltered().filter(function (p) {
+      return hasCoords(p) &&
+        p.lat >= vp.latMin && p.lat <= vp.latMax &&
+        p.lng >= vp.lngMin && p.lng <= vp.lngMax;
+    }).sort(function (a, b) {
+      return distanceKm(vp.center, a) - distanceKm(vp.center, b);
+    });
+  }
   if (!hasCondition()) {
     var county = myCounty();
     return points().filter(function (p) {
@@ -825,6 +842,35 @@ function filtered() {
       (state.contentCat === "全部" || p.contentCat === state.contentCat) &&
       (q === "" || normalizeSearch(p.name).indexOf(q) >= 0 || normalizeSearch(p.district).indexOf(q) >= 0);
   }).sort(byDist);
+}
+/* 地圖用的篩選：和清單不同，不限制目前縣市。沒搜尋時顯示全部有座標
+   章點（只依印章／紀念幣、地點分類、內容類別），縮小地圖看得到
+   全臺（及海外）聚合，不會誤以為只有雙北有座標；搜尋地區時才跟著
+   清單一起篩該區。清單維持 filtered() 的附近／目前縣市優先。 */
+function mapFiltered() {
+  var q = normalizeSearch(state.search);
+  return points().filter(function (p) {
+    return typeOf(p) === state.itemType &&
+      (state.placeCat === "全部" || p.placeCat === state.placeCat) &&
+      (state.contentCat === "全部" || p.contentCat === state.contentCat) &&
+      (q === "" || normalizeSearch(p.name).indexOf(q) >= 0 || normalizeSearch(p.district).indexOf(q) >= 0);
+  });
+}
+/* 依地圖目前畫面（中心＋縮放＋地圖框大小）算出經緯度範圍，
+   清單就顯示這個範圍內的章點。 */
+function setListViewport(view) {
+  if (!view || !view.center) { state.listViewport = null; return; }
+  var box = $("mapBox") ? $("mapBox").getBoundingClientRect() : null;
+  var w = box && box.width ? box.width : 360;
+  var h = box && box.height ? box.height : 300;
+  var c = worldPx(view.center.lat, view.center.lng, view.zoom);
+  var nw = pxToLatLng(c.x - w / 2, c.y - h / 2, view.zoom);
+  var se = pxToLatLng(c.x + w / 2, c.y + h / 2, view.zoom);
+  state.listViewport = {
+    center: { lat: view.center.lat, lng: view.center.lng },
+    latMin: Math.min(nw.lat, se.lat), latMax: Math.max(nw.lat, se.lat),
+    lngMin: Math.min(nw.lng, se.lng), lngMax: Math.max(nw.lng, se.lng)
+  };
 }
 function selectedPoint() {
   var pts = points();
@@ -897,20 +943,23 @@ function renderLocateBtn() {
 function renderList() {
   var list = filtered(), dist = distById();
   var coinCount = points().filter(function (p) { return typeOf(p) === "紀念幣"; }).length;
-  var onMap = list.filter(hasCoords).length;
-  /* 沒搜尋沒篩選時只顯示自己縣市，寫出縣市名，免得看地圖以為其他地方沒資料；
-     地圖點數比總數少，是其餘章點座標還沒補（清單標「地圖未標」） */
+  /* 地圖點數是全部有座標章點（不依目前縣市），和清單的縣市筆數分開寫，
+     免得看縮小的地圖以為只有雙北有座標；搜尋／篩選時地圖跟著篩，
+     點數比清單少是其餘章點座標還沒補（清單標「地圖未標」） */
+  var onMap = mapFiltered().filter(hasCoords).length;
   $("countLine").textContent =
-    (!hasCondition() ? myCounty() + "・" : "") +
-    list.length + " 個" + (state.itemType === "紀念幣" ? "紀念幣點" : "章點") +
-    (onMap < list.length ? "・地圖" + onMap + "點" : "");
+    (state.listViewport ? "此範圍" : !hasCondition() ? myCounty() + "清單" : "") +
+    list.length + "個" + (state.itemType === "紀念幣" ? "紀念幣點" : "章點") +
+    "・地圖" + (!hasCondition() ? "共" : "") + onMap + "點";
   var wrap = $("listWrap");
   if (!list.length) {
     var msg = (state.itemType === "紀念幣" && coinCount === 0)
       ? "還沒有紀念幣資料，補上後會出現在這裡。"
-      : (!hasCondition()
-        ? myCounty() + "還沒有" + state.itemType + "資料，搜尋其他地區試試。"
-        : "這個組合還沒有資料，換個分類試試。");
+      : state.listViewport
+        ? "這個地圖範圍還沒有" + state.itemType + "，移動或縮小地圖試試。"
+        : (!hasCondition()
+          ? myCounty() + "還沒有" + state.itemType + "資料，搜尋其他地區試試。"
+          : "這個組合還沒有資料，換個分類試試。");
     wrap.innerHTML = '<p class="empty">' + esc(msg) + "</p>";
     return;
   }
@@ -1093,6 +1142,8 @@ function onClusterTap(entry) {
   var zoom = mapRenderedView ? mapRenderedView.zoom : 11;
   var spread = clusterEntries(entry.points, 16, null).length;
   if (zoom >= 15 || (zoom >= 13 && spread === 1)) {
+    /* 同地點多章跳清單選；下方清單也跟著變成目前地圖範圍 */
+    if (mapRenderedView) { setListViewport(mapRenderedView); renderList(); }
     renderClusterSheet(entry);
     return;
   }
@@ -1101,12 +1152,16 @@ function onClusterTap(entry) {
     center: { lat: entry.lat, lng: entry.lng },
     zoom: Math.min(16, zoom + 2)
   };
+  /* 點聚合選到這一區：清單跟著變成放大後地圖範圍內的章點 */
+  setListViewport(state.mapManualView);
+  renderList();
   renderMap();
 }
-/* 地圖元件沒有給縮放事件，自己捏放／按 ＋－ 後，用標記在畫面上的
-   實際位置反推目前縮放與中心；縮放變了就以同一個畫面重新聚合，
-   所以縮小會變數字、放大會散開。反推先用多個標記互相驗證，
-   對不起來（例如地圖被旋轉）就不動，不亂跳。 */
+/* 地圖元件沒有給移動／縮放事件，自己拖移、捏放／按 ＋－ 後，
+   用標記在畫面上的實際位置反推目前縮放與中心；畫面變了就以同一個
+   畫面重新聚合（縮小變數字、放大散開），下方清單也跟著變成目前
+   地圖範圍內的章點。反推先用多個標記互相驗證，對不起來
+   （例如地圖被旋轉）就不動，不亂跳；只是點一下沒移動也不觸發。 */
 var manualZoomTimer = null;
 function scheduleManualZoomCheck() {
   clearTimeout(manualZoomTimer);
@@ -1124,7 +1179,9 @@ function checkManualZoom() {
     if (!r.width && !r.height) return;
     var sx = r.left + r.width / 2 - box.left;
     var sy = r.bottom - box.top; /* 標記錨點在底部中央 */
-    if (sx < -40 || sy < -40 || sx > box.width + 40 || sy > box.height + 40) return;
+    /* 範圍放寬到框外 160px：移到章點稀疏的地區時，框內標記太少
+       會反推不出中心，框外附近的標記位置一樣準確，可以一起算 */
+    if (sx < -160 || sy < -160 || sx > box.width + 160 || sy > box.height + 160) return;
     cands.push({ e: e, sx: sx, sy: sy, px: worldPx(e.lat, e.lng, mapRenderedView.zoom) });
   });
   if (cands.length < 3) return;
@@ -1140,8 +1197,12 @@ function checkManualZoom() {
   var screenDist = Math.hypot(a.sx - b.sx, a.sy - b.sy);
   if (screenDist < 30) return;
   var zoomDelta = Math.log2(screenDist / best);
-  if (Math.abs(zoomDelta) < 0.65 || Math.abs(zoomDelta) > 5) return;
-  var newZoom = Math.max(3, Math.min(18, mapRenderedView.zoom + zoomDelta));
+  if (Math.abs(zoomDelta) > 5) return;
+  /* 縮放幾乎沒變就是單純拖移：縮放維持原值，只更新中心，
+     免得反推誤差讓地圖輕輕跳一下 */
+  var newZoom = Math.abs(zoomDelta) < 0.2
+    ? mapRenderedView.zoom
+    : Math.max(3, Math.min(18, mapRenderedView.zoom + zoomDelta));
   /* 用 a 反推中心，再拿其他標記驗證預測位置 */
   var aPx = worldPx(a.e.lat, a.e.lng, newZoom);
   var centerPx = { x: aPx.x - (a.sx - box.width / 2), y: aPx.y - (a.sy - box.height / 2) };
@@ -1157,8 +1218,16 @@ function checkManualZoom() {
   var center = pxToLatLng(centerPx.x, centerPx.y, newZoom);
   if (!isFinite(center.lat) || !isFinite(center.lng) ||
       center.lat < -85 || center.lat > 85 || center.lng < -180 || center.lng > 180) return;
+  /* 只是點一下（中心幾乎沒移、縮放沒變）不算移動地圖，
+     不要把清單換成地圖範圍 */
+  var oldCenterPx = worldPx(mapRenderedView.center.lat, mapRenderedView.center.lng, newZoom);
+  var shiftPx = Math.hypot(centerPx.x - oldCenterPx.x, centerPx.y - oldCenterPx.y);
+  if (Math.abs(zoomDelta) < 0.2 && shiftPx < 28) return;
   state.mapFocus = null;
   state.mapManualView = { center: center, zoom: newZoom };
+  /* 清單跟著變成目前地圖範圍內的章點 */
+  setListViewport(state.mapManualView);
+  renderList();
   renderMap();
 }
 var mapGeneration = 0;
@@ -1186,7 +1255,9 @@ function renderMap() {
   $("mapFallback").hidden = true;
   destroyMap();
   var results = filtered();
-  var mapPlaces = results.filter(function (p) { return p.lat !== null && p.lat !== undefined && p.lng !== null && p.lng !== undefined; });
+  /* 地圖不跟清單綁目前縣市：沒搜尋時全部有座標章點都上地圖（依類別篩選），
+     縮小看得到全臺聚合；搜尋地區時 mapFiltered 已篩該區，地圖飛過去。 */
+  var mapPlaces = mapFiltered().filter(hasCoords);
   if (!window.MapHelpers || !window.HatchMaps) { onMapUnavailable(); return; }
   var generation = ++mapGeneration;
   /* 點了清單或地圖圖示，地圖先移到該章點（沒座標移到所在城市）；
@@ -1296,6 +1367,7 @@ function scheduleMap() {
 function refreshMapTab() {
   state.mapFocus = null; /* 換了篩選就不再鎖在剛才那個章點 */
   state.mapManualView = null;
+  state.listViewport = null;
   renderItemSwitch(); renderPlaceRow(); renderContentGrid();
   renderList(); scheduleMap();
 }
@@ -1661,6 +1733,8 @@ function locate(announce) {
     state.lastSearchView = null;
     state.mapFocus = null;
     state.mapManualView = null;
+    state.listViewport = null;
+    renderList();
     renderMap();
   }
   state.locating = true;
@@ -1679,6 +1753,7 @@ function locate(announce) {
         state.lastSearchView = null;
         state.mapFocus = null;
         state.mapManualView = null;
+        state.listViewport = null;
       }
       renderList();
       renderMap();
@@ -1797,6 +1872,7 @@ $("search").addEventListener("input", function (e) {
   state.search = e.target.value;
   state.mapFocus = null;
   state.mapManualView = null;
+  state.listViewport = null; /* 搜尋時清單是搜尋結果（含沒座標的），不綁地圖範圍 */
   state.mapToSearch = state.search.trim() !== "";
   if (!state.mapToSearch) state.lastSearchView = null;
   renderList();
