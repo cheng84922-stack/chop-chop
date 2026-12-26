@@ -1019,17 +1019,13 @@ function renderList() {
   var list = filtered(), dist = distById();
   var coinCount = points().filter(function (p) { return typeOf(p) === "紀念幣"; }).length;
   var searchLabel = state.search.trim();
-  /* 地圖點數是全部有座標章點（不依目前縣市），和清單筆數分開寫，
-     免得看縮小的地圖以為只有雙北有座標；搜尋地區時清單標該地區
-     （例如「東京」清單），地圖點數比清單少是其餘章點座標還沒補
-     （清單標「位置未取得」排最後） */
-  var onMap = mapFiltered().filter(hasCoords).length;
+  /* 數量列只顯示目前清單數量（例如「新北市清單126個章點」），
+     不再加後面的地圖總點數 */
   $("countLine").textContent =
     (state.listViewport ? "此範圍"
       : searchLabel ? "「" + (searchLabel.length > 8 ? searchLabel.slice(0, 8) + "…" : searchLabel) + "」清單"
       : !hasCondition() ? myCounty() + "清單" : "") +
-    list.length + "個" + (state.itemType === "紀念幣" ? "紀念幣點" : "章點") +
-    "・地圖" + (!hasCondition() ? "共" : "") + onMap + "點";
+    list.length + "個" + (state.itemType === "紀念幣" ? "紀念幣點" : "章點");
   var wrap = $("listWrap");
   if (!list.length) {
     var msg = (state.itemType === "紀念幣" && coinCount === 0)
