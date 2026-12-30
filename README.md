@@ -5,7 +5,7 @@ PWA 版：手機開啟後「加入主畫面」即可像 App 使用。資料來�
 ## 版本一致（BUILD）
 
 `index.html`、`map-lib.js`、`map.css`、`snapshot.js`、`sw.js` 共用同一
-BUILD 常數（目前 `2026-12-30-v19`）。改版時五個檔一起改 BUILD，
+BUILD 常數（目前 `2026-12-30-v20`）。改版時五個檔一起改 BUILD，
 index 以 `?v=BUILD` 載入分檔並驗證版本；不一致會提示「整包更新」，
 清掉 chopchop 快取後重抓，避免新舊混用。
 

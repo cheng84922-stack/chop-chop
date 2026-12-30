@@ -1,4 +1,4 @@
-const BUILD='2026-12-30-v19';
+const BUILD='2026-12-30-v20';
 const C='chopchop-'+BUILD;
 const SNAP='chopchop-snapshot'; /* 快照獨立快取：不綁 BUILD，activate 不刪，離線保證 */
 const PRECACHE=['./','./index.html','./manifest.webmanifest','./icon.svg','./map-lib.js?v='+BUILD,'./map.css?v='+BUILD];

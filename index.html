@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v19">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v19">
+<link rel="stylesheet" href="map.css?v=2026-12-30-v20">
+<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v20">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -631,7 +631,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v19"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2026-12-30-v20"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
@@ -1373,6 +1373,7 @@ function renderList() {
 
 /* ---------- 地圖 ---------- */
 var mapHandle = null, mapEntriesCache = [], mapTimer = null, mapRenderedView = null, mapClusterZoom = null;
+var mapFilterSig = "", lastMapMountAt = 0, mapRemountTimer = null;
 var mapRenderSig = "", mapMountedCenter = null;
 /* 搜尋結果的中心與縮放：框住符合的章點（點多時去掉最外圍 5%，
    免得一兩個偏遠點把整個地區拉得太小），縮放依地圖實際大小算。 */
@@ -1946,7 +1947,8 @@ function checkManualZoom() {
       var limit = Math.max(boxEl ? boxEl.clientWidth : 360, boxEl ? boxEl.clientHeight : 360);
       if (Math.hypot(cPx.x - mPx.x, cPx.y - mPx.y) > limit) { renderMap(); return; }
     }
-    scheduleManualZoomCheck();
+    /* 不再自我排程檢查：反推中心有誤差時會每 900ms 振盪重繪＝地圖閃爍。
+       慣性滑動的最終位置由下一次手勢結束事件再檢查。 */
     return;
   }
   /* 縮放真的變了才重新聚合重掛；renderMap 用 mapManualView 的
@@ -2042,13 +2044,33 @@ function renderMap() {
      選中的章點不聚合，永遠看得到它在哪 */
   var highlightId = state.selectedId || (state.mapFocus && state.mapFocus.id);
   /* 簽章未變不重掛：view／篩選／資料／主題／選中／收集數都一樣就跳過 */
-  var sig = [BUILD, dataVersion, view.center.lat.toFixed(6), view.center.lng.toFixed(6), view.zoom,
-    state.dataState, points().length, mapPlaces.length, state.itemType,
-    state.placeCat, state.contentCat, state.search, state.theme,
-    highlightId || "", Object.keys(state.collected).sort().join(","),
-    state.myPos ? state.myPos.lat + "," + state.myPos.lng : ""].join("|");
+  var filterSig = [state.itemType, state.placeCat, state.contentCat,
+    normalizeSearch(state.search), state.theme, highlightId || "",
+    collectedVersion, state.dataState].join("|");
+  var sig = [BUILD, view.center.lat.toFixed(4), view.center.lng.toFixed(4),
+    Math.round(view.zoom * 20) / 20, filterSig,
+    state.myPos ? state.myPos.lat.toFixed(3) + "," + state.myPos.lng.toFixed(3) : ""].join("|");
   if (sig === mapRenderSig && mapHandle) { resetGestureZoom(); return; }
-  mapRenderSig = sig;
+  /* 同 view 跳過：中心移不到 40px、縮放差不到 0.35、篩選沒變就不重掛，
+     反推誤差振盪不會讓地圖一直閃 */
+  if (mapHandle && mapRenderedView && filterSig === mapFilterSig) {
+    var _a = worldPx(mapRenderedView.center.lat, mapRenderedView.center.lng, view.zoom);
+    var _b = worldPx(view.center.lat, view.center.lng, view.zoom);
+    if (Math.hypot(_b.x - _a.x, _b.y - _a.y) < 40 &&
+        Math.abs(view.zoom - mapRenderedView.zoom) < 0.35) {
+      mapRenderSig = sig; resetGestureZoom(); return;
+    }
+  }
+  /* 最小重掛間隔 1200ms：太頻繁就延後合併成一次，絕不連續閃 */
+  var _now = Date.now();
+  if (mapHandle && _now - lastMapMountAt < 1200) {
+    clearTimeout(mapRemountTimer);
+    mapRemountTimer = setTimeout(function(){ if (state.tab === "map") renderMap(); }, 1250);
+    return;
+  }
+  lastMapMountAt = _now;
+  window.__chopchopRemounts = (window.__chopchopRemounts || 0) + 1;
+  mapRenderSig = sig; mapFilterSig = filterSig;
   destroyMap();
   /* 聚合以完整 mapPlaces 計算（數字不少算），只裁剪要掛的標記：
      目前畫面 + 一個畫面邊界內，目標 <150；太少時補最近的供反推 */
@@ -2747,7 +2769,11 @@ function locate(announce) {
   renderLocateBtn();
   navigator.geolocation.getCurrentPosition(
     function (pos) {
+      var prevPos = state.myPos;
       state.myPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      var movedFar = !prevPos || Math.hypot(
+        (state.myPos.lat - prevPos.lat) * 111320,
+        (state.myPos.lng - prevPos.lng) * 111320) > 50;
       state.locating = false;
       renderLocateBtn();
       /* 定位成功不顯示提示行；先前若顯示了定位說明，一併收掉 */
@@ -2762,7 +2788,7 @@ function locate(announce) {
         state.listViewport = null;
       }
       renderList();
-      renderMap();
+      if (announce || movedFar) renderMap(); /* 定位小抖動不重掛地圖 */
     },
     function (err) {
       state.locating = false;
