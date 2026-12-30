@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v21">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v21">
+<link rel="stylesheet" href="map.css?v=2026-12-30-v22">
+<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v22">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -631,7 +631,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v21"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2026-12-30-v22"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
