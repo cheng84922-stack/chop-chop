@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v18">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v18">
+<link rel="stylesheet" href="map.css?v=2026-12-30-v19">
+<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v19">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -551,8 +551,8 @@
    點擊先移到所在區／城市中心；約略座標（verification_note 含「位置約略」）
    圖示虛線邊，詳情顯示「位置約略，去前詢問」且不提供導航
    （避免導到區／城市中心），只留 Google Maps 查看用名稱搜尋。
-   同座標跨多個縣市的退回值（sharedCoords）比照約略點在地圖上散開＋
-   虛線邊，只動地圖顯示座標，清單距離、詳情、導航與標示都不變。
+   同座標跨多個縣市的退回值（sharedCoords）比照約略點：地圖散開＋
+   虛線邊、標「位置約略」且禁止導航（座標不是該地點，導過去會錯）。
    蓋過的章地圖／清單圖示維持原色不變灰，右上角加小圓圈白勾。
    詳情與回報區有「章不在了」一鍵回報，直接寫 stamp_reports 待審核。
    活動已結束的章點保留不隱藏，標「已結束・可能還在」。離線地圖先不做。 */
@@ -599,6 +599,9 @@ function contentColor(p) { return CONTENT_COLOR[p.contentCat] || "#c96a10"; }
 function hasCoords(p) {
   return p && p.lat !== null && p.lat !== undefined && p.lng !== null && p.lng !== undefined;
 }
+/* 約略座標與同座標跨縣市退回值（sharedCoords）同等看待：
+   標「位置約略」、地圖虛線散開、禁止導航。 */
+function isApproxPoint(p) { return !!(p && (p.approxCoords || p.sharedCoords)); }
 
 /* 示意資料（資料庫空著或連不上時顯示，清楚標示意） */
 var POINTS = [
@@ -628,7 +631,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v18"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2026-12-30-v19"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
@@ -681,7 +684,43 @@ function load(key, fallback) {
   catch (e) { return fallback; }
 }
 function save(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 照片太大時略過 */ }
+  /* 回傳成功與否：存不下（空間滿）要讓呼叫端提示並回復，不假成功 */
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch (e) { return false; }
+}
+function localDateStr(d) {
+  /* 本地日期（不用 toISOString 的 UTC，台灣凌晨不會少一天） */
+  d = d || new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+    "-" + String(d.getDate()).padStart(2, "0");
+}
+function fetchWithTimeout(url, opts, ms) {
+  /* 約 8 秒逾時：網路卡住不無限等；逾時錯誤標 TimeoutError，
+     與使用者／新一輪載入的主動 abort 分開，逾時要能退快照。 */
+  opts = opts || {};
+  if (!window.AbortController) return fetch(url, opts);
+  var ctrl = new AbortController(), timedOut = false;
+  var timer = setTimeout(function () { timedOut = true; ctrl.abort(); }, ms || 8000);
+  var ext = opts.signal;
+  if (ext) {
+    if (ext.aborted) ctrl.abort();
+    else if (ext.addEventListener)
+      ext.addEventListener("abort", function () { ctrl.abort(); });
+  }
+  var o = {};
+  Object.keys(opts).forEach(function (k) { o[k] = opts[k]; });
+  o.signal = ctrl.signal;
+  return fetch(url, o).then(function (r) {
+    clearTimeout(timer); return r;
+  }, function (e) {
+    clearTimeout(timer);
+    if (timedOut) {
+      var err = new Error("fetch timeout");
+      err.name = "TimeoutError"; err.isTimeout = true;
+      throw err;
+    }
+    throw e;
+  });
 }
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -722,11 +761,33 @@ function formatDist(km) {
   if (km < 10) return "約 " + km.toFixed(1) + " km";
   return "約 " + Math.round(km) + " km";
 }
+/* 台／臺地區正規化：台中市／臺中市、台北／臺北市等寫法統一成
+   臺＋市／縣，不然同一縣市被拆成兩個地區、護照分組也對不上。
+   只正規化城市欄，不動 district（東京台東区不是臺東）。 */
+var REGION_ALIASES = {
+  "台北": "臺北市", "臺北": "臺北市", "台北市": "臺北市",
+  "台中": "臺中市", "臺中": "臺中市", "台中市": "臺中市",
+  "台南": "臺南市", "臺南": "臺南市", "台南市": "臺南市",
+  "台東": "臺東縣", "臺東": "臺東縣", "台東縣": "臺東縣",
+  "新北": "新北市", "台灣": "台灣", "臺灣": "台灣"
+};
+function normalizeRegionName(raw) {
+  if (!raw) return "";
+  var s = String(raw).trim();
+  if (!s) return "";
+  if (s.indexOf("・") >= 0) {
+    var parts = s.split("・");
+    /* 「台灣・台中市」→「臺中市」，與其他台灣縣市同格式 */
+    if ((parts[0] === "台灣" || parts[0] === "臺灣") && parts[1])
+      return normalizeRegionName(parts.slice(1).join("・"));
+    return s; /* 海外「日本・東京都」等不動 */
+  }
+  if (REGION_ALIASES[s]) return REGION_ALIASES[s];
+  return s.replace(/^台(北|中|南)/, "臺$1").replace(/^台東/, "臺東");
+}
 function pointCity(p) {
   var raw = p.city || (p.district || "").split("・")[0] || "";
-  if (raw === "台北") return "臺北市";
-  if (raw === "新北") return "新北市";
-  return raw;
+  return normalizeRegionName(raw);
 }
 
 /* 舊地點分類 → 三類（宮廟／店家／公家機關）；新資料直接用三類 */
@@ -772,6 +833,21 @@ function isEventEnded(p) {
   if (latest) return latest < today;
   return /已結束|已於[^。；]*結束/.test(text);
 }
+function firstValidUrl(raw) {
+  /* source_url 可能塞多個 URL（「url1 ; url2」）：取第一個有效的，
+     整串塞進 href 會變壞連結。尾巴標點不算 URL 的一部分。 */
+  var text = Array.isArray(raw) ? raw.join(" ") : String(raw || "");
+  var found = text.match(/https?:\/\/[^\s"'<>，。；;、]+/gi) || [];
+  for (var i = 0; i < found.length; i++) {
+    var u = found[i].replace(/[)\]}>」』】.,，。;；:：]+$/, "");
+    try {
+      var parsed = new URL(u);
+      if ((parsed.protocol === "http:" || parsed.protocol === "https:") &&
+          parsed.hostname && parsed.hostname.indexOf(".") >= 0) return u;
+    } catch (e) { /* 不是有效 URL，看下一個 */ }
+  }
+  return undefined;
+}
 function rowToPoint(r) {
   var seriesName = null;
   if (r.stamp_point_series) {
@@ -779,14 +855,15 @@ function rowToPoint(r) {
       if (r.stamp_point_series[i].stamp_series) { seriesName = r.stamp_point_series[i].stamp_series.name; break; }
     }
   }
+  var city = normalizeRegionName(r.city || "");
   return {
     id: r.id,
     itemType: r.item_type === "紀念幣" ? "紀念幣" : "印章",
     coinPrice: r.coin_price_text || undefined,
     coinDesign: r.coin_design_text || undefined,
     name: r.name,
-    city: r.city || undefined,
-    district: [r.city, r.district].filter(Boolean).join("・") || "地區未取得",
+    city: city || undefined,
+    district: [city, r.district].filter(Boolean).join("・") || "地區未取得",
     placeCat: toPlaceCat(r.place_category, r.name, r.slug),
     contentCat: CONTENT_CATS.indexOf(r.stamp_content_category) >= 0 ? r.stamp_content_category : "吉祥物／其他",
     series: seriesName || "未分系列",
@@ -794,7 +871,7 @@ function rowToPoint(r) {
     /* 資料之後若補上地址或 Google Maps 連結欄位，這裡自動接住優先使用；
        目前沒有這些欄位，詳情改用名稱＋地區組 Google Maps 搜尋連結。 */
     address: r.address || r.address_text || undefined,
-    googleMapsUrl: r.google_maps_url || r.google_map_url || undefined,
+    googleMapsUrl: firstValidUrl(r.google_maps_url || r.google_map_url),
     approxCoords: isApproxRow(r),
     status: STATUS_LABEL[r.stamp_status] || r.stamp_status,
     condition: r.stamp_condition || "未取得",
@@ -802,7 +879,7 @@ function rowToPoint(r) {
     hours: r.opening_hours_text || "未取得",
     rule: r.conditions_text || "未取得，建議先詢問現場",
     source: r.source_name || "未取得",
-    sourceUrl: r.source_url || undefined,
+    sourceUrl: firstValidUrl(r.source_url),
     lastRecord: r.last_recorded_update_date,
     isReal: true, isSample: r.is_sample
   };
@@ -810,10 +887,10 @@ function rowToPoint(r) {
 /* 同座標跨多個縣市（實測 2026-12-26：81 筆跨 21 縣市共用同一點
    24.9891408,121.5402599，就是截圖的 76 團；另有兩組小團，
    且未標「位置約略」）不可能是同一地點，是補座標時的退回值。
-   標 sharedCoords，地圖顯示時比照約略點散開＋虛線邊，不然放大到
-   建築層級還是一顆泡泡、點了也不散。只標顯示用：清單距離、詳情、
-   禁止導航、「位置約略」標示與資料本身都不變（那些照 approxCoords
-   判斷）。同一地點多章（同縣市，例如動物園）不標，維持同座標，
+   標 sharedCoords，比照約略點：地圖散開＋虛線邊、清單／詳情標
+   「位置約略」且禁止導航，不然放大到建築層級還是一顆泡泡、
+   點了也不散，導航還會導到退回值那個錯地點。同一地點多章
+   （同縣市，例如動物園）不標，維持同座標，
    點泡泡開清單選。判斷要用全部資料（含紀念幣）算，篩選前先標好。 */
 function markSharedCoords(pts) {
   var byCoords = {};
@@ -834,6 +911,12 @@ function markSharedCoords(pts) {
 }
 var loadSeq = 0, loadAbort = null;
 function fetchPublishedPoints(signal) {
+  /* 已知離線就不發請求、更不重跑第二次，直接退快照 */
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    var offlineErr = new Error("offline");
+    offlineErr.name = "OfflineError";
+    return Promise.reject(offlineErr);
+  }
   /* PostgREST 單次上限 1000 筆。平行分頁：同時抓 4 頁（並發上限 4），
      任一頁 <1000 就知道到尾；全滿才抓下一批。用 id 穩定去重。
      is_published=eq.true 在查詢層擋掉待複查／未發布，不進前端。
@@ -842,13 +925,18 @@ function fetchPublishedPoints(signal) {
   var BASE = "id,slug,name,place_category,stamp_content_category,city,district,latitude,longitude,where_to_stamp,opening_hours_text,conditions_text,stamp_status,stamp_condition,source_name,source_url,last_recorded_update_date,item_type,coin_price_text,coin_design_text,is_sample,stamp_point_series(stamp_series(name))";
   var PAGE = 1000, CONC = 4;
   function fetchPage(extra, offset) {
-    return fetch(
+    return fetchWithTimeout(
       SUPABASE_URL + "/rest/v1/stamp_points?select=" + BASE +
         (extra ? ",address,verification_note" : "") +
         "&is_published=eq.true&order=last_recorded_update_date.desc.nullslast,id.asc&limit=" + PAGE + "&offset=" + offset,
-      { signal: signal, headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + SUPABASE_PUBLISHABLE_KEY } }
+      { signal: signal, headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + SUPABASE_PUBLISHABLE_KEY } },
+      8000
     ).then(function (res) {
-      if (!res.ok) throw new Error("stamp_points " + res.status);
+      if (!res.ok) {
+        var err = new Error("stamp_points " + res.status);
+        err.status = res.status;
+        throw err;
+      }
       return res.json();
     });
   }
@@ -876,7 +964,12 @@ function fetchPublishedPoints(signal) {
     }
     return batch(0);
   }
-  return run(true).catch(function () { return run(false); });
+  /* 只有欄位不存在（400）才退回基本欄位重抓；離線／逾時／其他錯誤
+     不重跑第二次（離線重跑只是再等一次），直接退快照。 */
+  return run(true).catch(function (err) {
+    if (err && err.status === 400) return run(false);
+    throw err;
+  });
 }
 
 /* ---------- 狀態 ---------- */
@@ -912,6 +1005,7 @@ var state = {
 };
 if (!THEMES[state.theme]) state.theme = "charcoal";
 if (["全部", "印章", "紀念幣"].indexOf(state.passportType) < 0) state.passportType = "全部";
+state.passportRegion = normalizeRegionName(state.passportRegion) || "全部地區";
 /* 舊 collected 相容：true／日期字串／只有 date 沒有 ts 都接受，不補假時間戳；
    無 ts 的已收集在護照排在有 ts 之後、依名稱穩定排序。 */
 (function normalizeCollected() {
@@ -974,7 +1068,7 @@ function hasCondition() {
 var distCache = { key: "", map: null };
 function distById() {
   var pts = points(), o = origin();
-  var key = state.dataState + "|" + pts.length + "|" + o.lat + "|" + o.lng;
+  var key = state.dataState + "|" + dataVersion + "|" + pts.length + "|" + o.lat + "|" + o.lng;
   if (distCache.key === key && distCache.map) return distCache.map;
   var m = {};
   pts.forEach(function (p) { m[p.id] = distanceKm(o, p); });
@@ -1195,7 +1289,7 @@ function listRowHtml(p, dist) {
     '<span class="row-sub">' + esc(p.district) +
     (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
     (!hasCoords(p) ? '<span class="no-coord">・位置未取得</span>'
-      : p.approxCoords ? '<span class="no-coord">・位置約略</span>' : "") +
+      : isApproxPoint(p) ? '<span class="no-coord">・位置約略</span>' : "") +
     (isEventEnded(p) ? '<span class="stale">・已結束・可能還在</span>' : "") +
     (typeOf(p) === "紀念幣" && p.coinPrice ? "・" + esc(p.coinPrice) : "") +
     "・更新 " + esc(p.lastRecord || "未取得") +
@@ -1948,7 +2042,7 @@ function renderMap() {
      選中的章點不聚合，永遠看得到它在哪 */
   var highlightId = state.selectedId || (state.mapFocus && state.mapFocus.id);
   /* 簽章未變不重掛：view／篩選／資料／主題／選中／收集數都一樣就跳過 */
-  var sig = [view.center.lat.toFixed(6), view.center.lng.toFixed(6), view.zoom,
+  var sig = [BUILD, dataVersion, view.center.lat.toFixed(6), view.center.lng.toFixed(6), view.zoom,
     state.dataState, points().length, mapPlaces.length, state.itemType,
     state.placeCat, state.contentCat, state.search, state.theme,
     highlightId || "", Object.keys(state.collected).sort().join(","),
@@ -2084,6 +2178,7 @@ function passportGroup(p) {
   return city;
 }
 function passportRegionMatch(p, region) {
+  region = normalizeRegionName(region) || "全部地區";
   if (region === "全部地區") return true;
   return passportGroup(p) === region || (pointCity(p) || "地區未取得") === region;
 }
@@ -2140,10 +2235,15 @@ function renderPassport() {
   $("progressToggle2").checked = state.showProgress;
   $("progressBox").hidden = !state.showProgress;
   if (state.showProgress) {
-    var pct = Math.round(collectedCount / Math.max(1, pts.length) * 100);
-    $("progressNums").textContent = collectedCount + " / " + pts.length;
+    /* 標明是全部（印章＋紀念幣，不受下方篩選影響）；
+       未集滿不顯示 100%（四捨五入會把 99.6% 變 100%） */
+    var pct = pts.length ? Math.round(collectedCount / pts.length * 100) : 0;
+    if (collectedCount < pts.length && pct > 99) pct = 99;
+    $("progressNums").textContent = "全部 " + collectedCount + " / " + pts.length;
     $("progressPct").textContent = pct + "%";
-    $("progressBar").style.width = (collectedCount / Math.max(1, pts.length) * 100) + "%";
+    $("progressBar").style.width =
+      (pts.length ? Math.min(collectedCount < pts.length ? 99 : 100,
+        collectedCount / pts.length * 100) : 0) + "%";
     renderPassportHome(pts);
   }
   /* 地區清單依目前資料長出來；選的地區消失就回到全部地區 */
@@ -2214,6 +2314,12 @@ function renderReportOptions() {
     if (!show.some(function (p) { return p.id === value; }) && idx.byId[value])
       show = [idx.byId[value]].concat(show);
   }
+  if (!show.length) {
+    sel.innerHTML = '<option value="">' +
+      (state.dataState === "loading" ? "章點載入中…" : "目前沒有章點資料") + "</option>";
+    sel.value = "";
+    return;
+  }
   sel.innerHTML = show.map(function (p) {
     return '<option value="' + esc(p.id) + '"' + (p.id === value ? " selected" : "") + ">" + esc(p.name) + "</option>";
   }).join("");
@@ -2229,13 +2335,18 @@ function hasReportedGone(p) {
   });
 }
 function renderReports() {
+  if (!state.reports.length) {
+    $("reportsList").innerHTML = "<li>還沒有回報紀錄</li>";
+    $("reportsList").hidden = false;
+    return;
+  }
   $("reportsList").innerHTML = state.reports.map(function (r) {
     return "<li>" + esc(r.pointName) + "・" + esc(r.status) +
       (r.condition && r.condition !== "未取得" ? "・" + esc(r.condition) : "") +
       (r.note ? '<span class="note">・' + esc(r.note) + "</span>" : "") +
       '<span class="state">' + esc(r.state) + "</span></li>";
   }).join("");
-  $("reportsList").hidden = !state.reports.length;
+  $("reportsList").hidden = false;
 }
 function renderMore() {
   $("progressToggle").checked = state.showProgress;
@@ -2250,11 +2361,19 @@ function renderMore() {
         ? "章點資料更新於 " + (window.CHOPCHOP_SNAPSHOT_AT || "2026-12-26")
         : "目前顯示示意資料");
   var btn = $("submitReport");
-  btn.disabled = state.sendingReport;
-  btn.textContent = state.sendingReport ? "送出中…" : "送出回報";
   var quick = $("quickGoneBtn");
   var sel = null;
   points().forEach(function (x) { if (x.id === $("rPoint").value) sel = x; });
+  btn.disabled = state.sendingReport || !sel;
+  btn.textContent = state.sendingReport ? "送出中…"
+    : !sel ? (state.dataState === "loading" ? "章點載入中…" : "目前沒有可回報的章點")
+    : "送出回報";
+  if (!sel) {
+    quick.disabled = true;
+    quick.textContent = state.dataState === "loading"
+      ? "章點載入中…" : "目前沒有可回報的章點";
+    quick.setAttribute("aria-label", quick.textContent);
+  }
   if (sel) {
     var done = hasReportedGone(sel);
     quick.disabled = state.sendingReport || done;
@@ -2292,7 +2411,7 @@ function setTab(tab) {
 /* 沒座標時的約略中心：先用同區已有座標章點的中心，再用同城市的，
    最後用已知城市中心表；都對不到回 null（維持現在畫面）。 */
 function approxCenterFor(p) {
-  var pts = points().filter(function (x) { return x.id !== p.id && hasCoords(x) && !x.approxCoords; });
+  var pts = points().filter(function (x) { return x.id !== p.id && hasCoords(x) && !isApproxPoint(x); });
   function centroid(list, zoom) {
     if (!list.length) return null;
     var lat = 0, lng = 0;
@@ -2344,7 +2463,7 @@ function googleMapsUrl(p) {
 function googleDirectionsUrl(p) {
   /* 只給精確座標的章點用（詳情已擋下約略／沒座標的，不顯示導航按鈕）；
      有地址時用名稱＋地址，沒地址用精確座標當目的地。 */
-  var dest = hasCoords(p) && !p.approxCoords && !p.address ? p.lat + "," + p.lng : mapsQuery(p);
+  var dest = hasCoords(p) && !isApproxPoint(p) && !p.address ? p.lat + "," + p.lng : mapsQuery(p);
   return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(dest);
 }
 function openDetail(id, fromMap) {
@@ -2407,7 +2526,7 @@ function renderClusterSheet(entry) {
         '<span class="row-main"><span class="row-name">' + esc(p.name) + "</span>" +
         '<span class="row-sub">' + esc(p.district) +
         (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
-        (p.approxCoords ? '<span class="no-coord">・位置約略</span>' : "") +
+        (isApproxPoint(p) ? '<span class="no-coord">・位置約略</span>' : "") +
         (isEventEnded(p) ? '<span class="stale">・已結束・可能還在</span>' : "") +
         "</span></span>" +
         '<span class="status-pill" style="background:' + (STATUS_COLOR[p.status] || "#8a8578") + '">' + esc(p.status) + "</span>" +
@@ -2427,13 +2546,14 @@ function renderDetail() {
   var tagStyle = !isCoin
     ? "border-color:#c8402e;color:#d96a58;background:rgba(200,64,46,0.14)"
     : "border-color:#9aa3b1;color:var(--text);background:rgba(174,182,194,0.22)";
-  var sourceHtml = (p.sourceUrl && /^https?:\/\//i.test(p.sourceUrl))
-    ? '<a href="' + esc(p.sourceUrl) + '" target="_blank" rel="noreferrer">' + esc(p.source) + "</a>"
+  var sourceUrl = firstValidUrl(p.sourceUrl);
+  var sourceHtml = sourceUrl
+    ? '<a href="' + esc(sourceUrl) + '" target="_blank" rel="noreferrer">' + esc(p.source) + "</a>"
     : esc(p.source);
-  /* 位置約略（或還沒座標）禁止導航：座標只是區／城市中心，導過去會走錯地方。
-     這種章點不顯示導航按鈕，只標「位置約略，去前詢問」（上面地圖列），
-     Google Maps 查看保留，用名稱搜尋找正確地點。 */
-  var canNavigate = hasCoords(p) && !p.approxCoords;
+  /* 位置約略／sharedCoords（或還沒座標）禁止導航：座標只是區／城市
+     中心或跨縣市退回值，導過去會走錯地方。這種章點不顯示導航按鈕，
+     只標「位置約略，去前詢問」，Google Maps 查看保留用名稱搜尋。 */
+  var canNavigate = hasCoords(p) && !isApproxPoint(p);
   sheet.setAttribute("aria-label", "詳情：" + p.name);
   sheet.innerHTML =
     '<div class="grab"></div>' +
@@ -2455,11 +2575,11 @@ function renderDetail() {
       (STATUS_COLOR[p.status] || "#8a8578") + '">' + esc(p.status) + "</span>" +
       (isEventEnded(p) ? '<span class="stale" style="margin-left:6px">已結束・可能還在，去前詢問</span>' : "") +
       (!isCoin ? '<span style="margin-left:6px">章面' + esc(p.condition) + "</span>" : "") + "</dd></div>" +
-    (isCoin && p.coinPrice ? "<div><dt>價格</dt><dd>" + esc(p.coinPrice) + "</dd></div>" : "") +
-    (isCoin && p.coinDesign ? "<div><dt>圖案</dt><dd>" + esc(p.coinDesign) + "</dd></div>" : "") +
+    (isCoin ? "<div><dt>價格</dt><dd>" + esc(p.coinPrice || "未取得") + "</dd></div>" : "") +
+    (isCoin ? "<div><dt>圖案</dt><dd>" + esc(p.coinDesign || "未取得") + "</dd></div>" : "") +
     "<div><dt>" + (isCoin ? "在哪裡" : "去哪蓋") + "</dt><dd>" + esc(p.where) + "</dd></div>" +
     (p.address ? "<div><dt>地址</dt><dd>" + esc(p.address) + "</dd></div>" : "") +
-    "<div><dt>地圖</dt><dd>" + (hasCoords(p) && !p.approxCoords
+    "<div><dt>地圖</dt><dd>" + (hasCoords(p) && !isApproxPoint(p)
       ? "已標在上面的地圖上"
       : hasCoords(p)
         ? '<span class="no-coord">位置約略，去前詢問</span>（地圖上是大概位置）'
@@ -2516,12 +2636,13 @@ function renderDetail() {
 }
 function stamp(p) {
   if (state.collected[p.id]) return;
-  var today = new Date();
-  var date = today.getFullYear() + "-" +
-    String(today.getMonth() + 1).padStart(2, "0") + "-" +
-    String(today.getDate()).padStart(2, "0");
-  state.collected[p.id] = { date: date, ts: Date.now() }; collectedVersion++; filteredCache.clear();
-  save("chopchop-collected", state.collected);
+  state.collected[p.id] = { date: localDateStr(), ts: Date.now() };
+  if (!save("chopchop-collected", state.collected)) {
+    delete state.collected[p.id];
+    setNotice("紀錄存不下（空間已滿），這次未存");
+    return;
+  }
+  collectedVersion++; filteredCache.clear();
   state.justStamped = true;
   setNotice((typeOf(p) === "紀念幣" ? "已收集" : "已蓋章") + "：" + p.name.replace("示意・", ""));
   renderDetail();
@@ -2529,26 +2650,79 @@ function stamp(p) {
   if (state.tab === "map") renderMap(); /* 地圖圖示右上角小勾立刻出現 */
   if (state.tab === "passport") renderPassport(); /* 護照首頁最近／地區／計數立刻同步 */
 }
+function compressPhoto(file) {
+  /* 照片先縮成縮圖再存：最長邊 800px、JPEG，目標 dataURL ≤30 萬字
+     （約 225KB），原圖直接存 localStorage 一張就爆、還假成功。 */
+  function drawToDataUrl(source, width, height) {
+    var scale = Math.min(1, 800 / Math.max(width, height));
+    var quality = 0.72, out = "";
+    for (var attempt = 0; attempt < 6; attempt++) {
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+      out = canvas.toDataURL("image/jpeg", quality);
+      if (out.length <= 300000) break;
+      if (quality > 0.45) quality -= 0.12; else scale *= 0.75;
+    }
+    if (!out || out.indexOf("data:image/") !== 0) throw new Error("compress failed");
+    return out;
+  }
+  function viaImage() {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try { resolve(drawToDataUrl(img, img.naturalWidth, img.naturalHeight)); }
+        catch (e) { reject(e); }
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("image load failed")); };
+      img.src = url;
+    });
+  }
+  if (window.createImageBitmap) {
+    /* from-image 讓直拍照片方向正確；不支援的瀏覽器退回一般解碼／Image */
+    return Promise.resolve()
+      .then(function () { return createImageBitmap(file, { imageOrientation: "from-image" }); })
+      .catch(function () { return createImageBitmap(file); })
+      .then(function (bmp) {
+        try { return drawToDataUrl(bmp, bmp.width, bmp.height); }
+        finally { if (bmp.close) bmp.close(); }
+      })
+      .catch(function () { return viaImage(); });
+  }
+  return viaImage();
+}
 function onPhoto(e, p) {
   var file = e.target.files && e.target.files[0];
+  e.target.value = "";
   if (!file) return;
-  var reader = new FileReader();
-  reader.onload = function () {
-    var url = typeof reader.result === "string" ? reader.result : "";
-    var cur = state.collected[p.id] || { date: new Date().toISOString().slice(0, 10), ts: Date.now() };
-    var isNewCollected = !state.collected[p.id];
+  var prev = state.collected[p.id] ? Object.assign({}, state.collected[p.id]) : null;
+  var isNewCollected = !prev;
+  setNotice("照片處理中…");
+  compressPhoto(file).then(function (url) {
+    var cur = prev ? Object.assign({}, prev)
+      : { date: localDateStr(), ts: Date.now() };
     cur.photo = url;
     state.collected[p.id] = cur;
+    if (!save("chopchop-collected", state.collected)) {
+      /* 存不下就回復原狀並明說未存，不假成功 */
+      if (prev) state.collected[p.id] = prev;
+      else delete state.collected[p.id];
+      setNotice("照片存不下（紀錄空間已滿），照片未存");
+      renderDetail();
+      return;
+    }
     if (isNewCollected) { collectedVersion++; filteredCache.clear(); }
-    save("chopchop-collected", state.collected);
     setNotice("照片已存");
     renderDetail();
     renderList();
     if (state.tab === "passport") renderPassport();
     if (state.tab === "map" && isNewCollected) renderMap();
-  };
-  reader.readAsDataURL(file);
-  e.target.value = "";
+  }).catch(function () {
+    setNotice("這張照片讀不到，照片未存，請換一張再試");
+  });
 }
 
 /* ---------- 定位 ---------- */
@@ -2625,14 +2799,27 @@ function snapshotPoints() {
 }
 var snapshotPromise = null;
 function loadSnapshotScript() {
-  /* 快照懶載：只有即時資料失敗／離線才載入，不阻塞首屏 */
+  /* 快照懶載：只有即時資料失敗／離線才載入，不阻塞首屏。
+     載入失敗清掉 promise（也移除壞 script），下次重試能真的重載，
+     不會永遠卡在同一個 rejected promise。快照是資料不是程式：
+     獨立快取裡舊 BUILD 的快照離線仍可用，不因版本不同擋下／提示，
+     線上暖快取會換成新版。 */
   if (window.CHOPCHOP_SNAPSHOT) return Promise.resolve();
   if (!snapshotPromise) {
     snapshotPromise = new Promise(function (resolve, reject) {
       var sc = document.createElement("script");
       sc.src = "snapshot.js?v=" + BUILD;
-      sc.onload = function(){ checkBuild("snapshot.js", window.CHOPCHOP_SNAPSHOT_BUILD); resolve(); };
-      sc.onerror = reject;
+      sc.onload = function () {
+        if (window.CHOPCHOP_SNAPSHOT) resolve();
+        else {
+          snapshotPromise = null; sc.remove();
+          reject(new Error("snapshot empty"));
+        }
+      };
+      sc.onerror = function () {
+        snapshotPromise = null; sc.remove();
+        reject(new Error("snapshot load failed"));
+      };
       document.head.appendChild(sc);
     });
   }
@@ -2648,14 +2835,23 @@ function useSnapshotOrDemo(empty) {
   });
 }
 function warmSnapshotCache() {
-  /* 即時資料成功後，閒置時只下載快照進 SW 快取（不執行），下次離線可用 */
-  var warm = function () {
-    var go = function () { fetch("snapshot.js?v=" + BUILD).catch(function () {}); };
-    if (window.caches) caches.match("snapshot.js?v=" + BUILD).then(function (hit) { if (!hit) go(); }, go);
-    else go();
-  };
-  if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 8000 });
-  else setTimeout(warm, 4000);
+  /* 即時資料成功就立即暖快照快取（不等閒置，免得還沒暖到就離線）：
+     寫進獨立快取 chopchop-snapshot（SW activate 不刪它），
+     已有本版快照就跳過下載；只有舊版就抓新版換掉舊的。 */
+  var url = "snapshot.js?v=" + BUILD;
+  var go = function () { fetch(url, { cache: "reload" }).catch(function () {}); };
+  if (!(window.caches && caches.open)) { go(); return; }
+  caches.open("chopchop-snapshot").then(function (c) {
+    return c.match(url).then(function (hit) {
+      if (hit) return null;
+      return fetch(url, { cache: "reload" }).then(function (r) {
+        if (!r.ok) throw new Error("snapshot warm " + r.status);
+        return c.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return c.delete(k); }));
+        }).then(function () { return c.put(url, r); });
+      });
+    });
+  }).catch(function () { go(); });
 }
 function loadPoints() {
   try { var cssV = getComputedStyle(document.documentElement).getPropertyValue("--chopchop-build").trim().replace(/["']/g,""); if (cssV) checkBuild("map.css", cssV); } catch(e) {}
@@ -2674,7 +2870,7 @@ function loadPoints() {
     }
     return useSnapshotOrDemo(true);
   }, function (err) {
-    if (seq !== loadSeq || (err && err.name === "AbortError")) return null;
+    if (seq !== loadSeq) return null; /* 新一輪載入取代舊的；逾時／離線走快照 */
     return useSnapshotOrDemo(false);
   }).then(function(){ if (seq === loadSeq) { dataVersion++; afterData(); } });
 }
@@ -2703,7 +2899,7 @@ function sendReport(p, rStatus, rCondition, note, successMsg, onSuccess) {
   state.rPoint = p.id;
   renderMore();
   if (state.selectedId) renderDetail();
-  fetch(SUPABASE_URL + "/rest/v1/stamp_reports", {
+  fetchWithTimeout(SUPABASE_URL + "/rest/v1/stamp_reports", {
     method: "POST",
     headers: {
       apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -2719,7 +2915,7 @@ function sendReport(p, rStatus, rCondition, note, successMsg, onSuccess) {
       message: p.isReal ? (note || null) : "[示意章點] " + p.name + (note ? "：" + note : ""),
       review_status: "待審核"
     })
-  }).then(function (res) {
+  }, 8000).then(function (res) {
     if (!res.ok) throw new Error("stamp_reports " + res.status);
     state.reports.unshift({
       id: Date.now(), pointId: p.id, pointName: p.name, status: rStatus,
@@ -2742,6 +2938,11 @@ function selectedReportPoint() {
   return p || pts[0] || null;
 }
 function submitReport() {
+  if (!selectedReportPoint()) {
+    setNotice(state.dataState === "loading"
+      ? "章點載入中，稍後再回報" : "目前沒有可回報的章點");
+    return;
+  }
   sendReport(selectedReportPoint(), $("rStatus").value, $("rCondition").value,
     $("rNote").value.trim(), "回報已送出，待審核",
     function () { $("rNote").value = ""; });
@@ -2749,7 +2950,8 @@ function submitReport() {
 /* 一鍵回報章不在了：狀態已撤除、章面未取得（章都不在了沒章面可評），
    說明寫明一鍵回報，審核的人一看就懂；已回報過就不再重送。 */
 function reportGone(p) {
-  if (!p || hasReportedGone(p)) return;
+  if (!p) { setNotice("目前沒有可回報的章點"); return; }
+  if (hasReportedGone(p)) return;
   sendReport(p, "已撤除", "未取得", goneLabel(p) + "（一鍵回報）",
     "已回報「" + goneLabel(p) + "」：" + p.name.replace("示意・", "") + "，待審核");
 }
@@ -2939,25 +3141,21 @@ locate(false);
 (function () {
   if (!("serviceWorker" in navigator)) return;
   if (!document.querySelector('link[rel="manifest"]')) return;
-  var reloading = false, lastInteract = 0, pendingWorker = null;
+  var reloading = false, updateClicked = false, lastInteract = 0, pendingWorker = null;
   ["pointerdown", "keydown", "input"].forEach(function (ev) {
     window.addEventListener(ev, function () { lastInteract = Date.now(); }, { passive: true, capture: true });
   });
   navigator.serviceWorker.addEventListener("controllerchange", function () {
-    /* 不自動 reload（會閃爍迴圈）；只有使用者點了更新才重整一次 */
-    if (reloading) return;
-    var clicked = false;
-    try { clicked = sessionStorage.getItem("chopchop-sw-update-clicked") === "1"; } catch (e) {}
-    if (!clicked) return;
-    try {
-      if (sessionStorage.getItem("chopchop-sw-reloaded") === "1") return;
-      sessionStorage.setItem("chopchop-sw-reloaded", "1");
-    } catch (e) {}
+    /* 不自動 reload（會閃爍迴圈）；只有使用者這次點了更新才重整。
+       旗標只放記憶體不用 sessionStorage：reload 後是新頁面，
+       同一 session 第二次更新照樣能點、能重整，不被永久旗標擋住。 */
+    if (reloading || !updateClicked) return;
     reloading = true;
     window.location.reload();
   });
   function showUpdatePrompt(worker) {
-    if (document.getElementById("swUpdateBtn")) return;
+    pendingWorker = worker;
+    if (document.getElementById("swUpdateBtn")) return; /* 按鈕已在，改指最新 worker */
     var btn = document.createElement("button");
     btn.id = "swUpdateBtn";
     btn.type = "button";
@@ -2969,8 +3167,8 @@ locate(false);
       "box-shadow:0 4px 16px rgba(0,0,0,.35)";
     btn.addEventListener("click", function () {
       btn.remove();
-      try { sessionStorage.setItem("chopchop-sw-update-clicked", "1"); } catch (e) {}
-      worker.postMessage({ type: "SKIP_WAITING" });
+      updateClicked = true;
+      (pendingWorker || worker).postMessage({ type: "SKIP_WAITING" });
     });
     document.body.appendChild(btn);
   }
