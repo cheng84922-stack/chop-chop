@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v20">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v20">
+<link rel="stylesheet" href="map.css?v=2026-12-30-v21">
+<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v21">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -114,7 +114,7 @@
   .fill { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .scroll-fill { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; }
   #mapBox {
-    position: relative; height: 58%; min-height: 200px; flex-shrink: 0;
+    position: relative; height: 58dvh; min-height: 200px; max-height: 58dvh; flex-shrink: 0; background: var(--surface2); overflow: hidden;
     overflow: hidden; border-radius: 8px; border: 1px solid var(--border);
     background: var(--surface);
   }
@@ -631,7 +631,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v20"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2026-12-30-v21"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
@@ -1373,7 +1373,7 @@ function renderList() {
 
 /* ---------- 地圖 ---------- */
 var mapHandle = null, mapEntriesCache = [], mapTimer = null, mapRenderedView = null, mapClusterZoom = null;
-var mapFilterSig = "", lastMapMountAt = 0, mapRemountTimer = null;
+var mapFilterSig = "", lastMapMountAt = 0, mapRemountTimer = null, mapMounting = false;
 var mapRenderSig = "", mapMountedCenter = null;
 /* 搜尋結果的中心與縮放：框住符合的章點（點多時去掉最外圍 5%，
    免得一兩個偏遠點把整個地區拉得太小），縮放依地圖實際大小算。 */
@@ -1966,6 +1966,7 @@ function destroyMap() {
   if (old && old.parentNode) {
     var fresh = document.createElement("div");
     fresh.id = "mapCanvas";
+    fresh.style.background = "var(--surface2)"; /* destroy 前背景色防閃白 */
     old.parentNode.replaceChild(fresh, old);
   }
 }
@@ -1997,7 +1998,15 @@ function loadMapLib() {
   });
   return mapLibPromise;
 }
-function renderMap() {
+function renderMap(source) {
+  if (mapMounting) { /* 重入鎖：掛載中只合併請求，不連續 remount */
+    clearTimeout(mapRemountTimer);
+    mapRemountTimer = setTimeout(function(){ if (state.tab === "map") renderMap("reentry-merged"); }, 900);
+    return;
+  }
+  window.__chopchopMapCalls = window.__chopchopMapCalls || {};
+  var _src = source || "direct";
+  window.__chopchopMapCalls[_src] = (window.__chopchopMapCalls[_src] || 0) + 1;
   resetGestureZoom(); /* 程式重掛地圖：之前的手勢縮放量已結算／作廢 */
   if (state.tab !== "map") return;
   if (!state.mapOk) {
@@ -2070,6 +2079,10 @@ function renderMap() {
   }
   lastMapMountAt = _now;
   window.__chopchopRemounts = (window.__chopchopRemounts || 0) + 1;
+  window.__chopchopRemountSrc = window.__chopchopRemountSrc || {};
+  window.__chopchopRemountSrc[_src] = (window.__chopchopRemountSrc[_src] || 0) + 1;
+  mapMounting = true;
+  setTimeout(function(){ mapMounting = false; }, 900);
   mapRenderSig = sig; mapFilterSig = filterSig;
   destroyMap();
   /* 聚合以完整 mapPlaces 計算（數字不少算），只裁剪要掛的標記：
@@ -2773,7 +2786,7 @@ function locate(announce) {
       state.myPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       var movedFar = !prevPos || Math.hypot(
         (state.myPos.lat - prevPos.lat) * 111320,
-        (state.myPos.lng - prevPos.lng) * 111320) > 50;
+        (state.myPos.lng - prevPos.lng) * 111320) > 500;
       state.locating = false;
       renderLocateBtn();
       /* 定位成功不顯示提示行；先前若顯示了定位說明，一併收掉 */
@@ -3087,6 +3100,14 @@ $("mapBox").addEventListener("touchmove", onMapTouchMove, { passive: true, captu
 $("mapBox").addEventListener("wheel", onMapWheel, { passive: true, capture: true });
 $("mapBox").addEventListener("click", onMapClick, { passive: true, capture: true });
 $("mapBox").addEventListener("dblclick", onMapDblClick, { passive: true, capture: true });
+var _lastWinW = window.innerWidth, _resizeTimer = null;
+window.addEventListener("resize", function () {
+  /* iOS 網址列伸縮只變高度：忽略高度小變，只認寬度變化，延遲300ms且不 remount */
+  if (Math.abs(window.innerWidth - _lastWinW) < 40) return;
+  _lastWinW = window.innerWidth;
+  clearTimeout(_resizeTimer);
+  _resizeTimer = setTimeout(function(){ if (state.tab === "map") renderMap("resize-width"); }, 300);
+}, { passive: true });
 window.addEventListener("pointermove", onMapPointerMove, { passive: true, capture: true });
 window.addEventListener("pointerup", onMapPointerUp, { passive: true, capture: true });
 window.addEventListener("pointercancel", onMapPointerUp, { passive: true, capture: true });
