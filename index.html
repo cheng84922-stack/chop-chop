@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v17">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v17">
+<link rel="stylesheet" href="map.css?v=2026-12-30-v18">
+<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v18">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -628,7 +628,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v17"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2026-12-30-v18"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
@@ -636,11 +636,11 @@ function checkBuild(part, got) {
   setNotice(msg);
   if (!document.getElementById("buildFixBtn")) {
     var btn = document.createElement("button"); btn.id="buildFixBtn"; btn.type="button";
-    btn.textContent = "整包更新"; btn.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(124px + env(safe-area-inset-bottom));z-index:9999;min-height:44px;padding:10px 18px;border-radius:999px;background:#c8402e;color:#fff;font-weight:700";
+    btn.textContent = "版本更新中"; btn.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(124px + env(safe-area-inset-bottom));z-index:9999;min-height:44px;padding:10px 18px;border-radius:999px;background:#c8402e;color:#fff;font-weight:700";
     btn.onclick = function() {
-      var done=function(){ location.reload(); };
-      if (window.caches) caches.keys().then(function(ks){ return Promise.all(ks.filter(function(k){return k.indexOf("chopchop-")===0;}).map(function(k){return caches.delete(k);})); }).then(done, done);
-      else done();
+      /* 只提示，不自動清快取、不 reload，避免閃爍迴圈；下次重開自然換新版 */
+      btn.textContent = "下次重開會更新";
+      btn.disabled = true;
     };
     document.body.appendChild(btn);
   }
@@ -2944,7 +2944,15 @@ locate(false);
     window.addEventListener(ev, function () { lastInteract = Date.now(); }, { passive: true, capture: true });
   });
   navigator.serviceWorker.addEventListener("controllerchange", function () {
+    /* 不自動 reload（會閃爍迴圈）；只有使用者點了更新才重整一次 */
     if (reloading) return;
+    var clicked = false;
+    try { clicked = sessionStorage.getItem("chopchop-sw-update-clicked") === "1"; } catch (e) {}
+    if (!clicked) return;
+    try {
+      if (sessionStorage.getItem("chopchop-sw-reloaded") === "1") return;
+      sessionStorage.setItem("chopchop-sw-reloaded", "1");
+    } catch (e) {}
     reloading = true;
     window.location.reload();
   });
@@ -2961,6 +2969,7 @@ locate(false);
       "box-shadow:0 4px 16px rgba(0,0,0,.35)";
     btn.addEventListener("click", function () {
       btn.remove();
+      try { sessionStorage.setItem("chopchop-sw-update-clicked", "1"); } catch (e) {}
       worker.postMessage({ type: "SKIP_WAITING" });
     });
     document.body.appendChild(btn);
@@ -2968,12 +2977,8 @@ locate(false);
   function offerUpdate(worker) {
     if (!worker) return;
     pendingWorker = worker;
-    /* 閒置（沒操作過或 20 秒沒操作）自動更新；操作中只提示，不強制 reload */
-    if (!lastInteract || Date.now() - lastInteract > 20000) {
-      worker.postMessage({ type: "SKIP_WAITING" });
-    } else {
-      showUpdatePrompt(worker);
-    }
+    /* 一律只提示，不自動更新、不自動 reload，避免一直閃 */
+    showUpdatePrompt(worker);
   }
   window.addEventListener("load", function () {
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
