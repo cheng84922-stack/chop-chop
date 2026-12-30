@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v24">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v24">
+<link rel="stylesheet" href="map.css?v=2026-12-30-v25">
+<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v25">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -633,7 +633,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v24"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2026-12-30-v25"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
@@ -1956,6 +1956,7 @@ function checkManualZoom() {
   renderMap();
 }
 var mapGeneration = 0;
+var mapMountedTheme = null; /* v25：同主題更新 places 不重掛，換主題才重掛 */
 function destroyMap() {
   if (mapHandle && mapHandle.destroy) { try { mapHandle.destroy(); } catch (e) {} }
   mapHandle = null;
@@ -2091,7 +2092,11 @@ function renderMap(source) {
   mapMounting = true;
   setTimeout(function(){ mapMounting = false; }, 900);
   mapRenderSig = sig; mapFilterSig = filterSig;
-  destroyMap();
+  /* v25 改善設計：runtime 支援 update 時，篩選／縮放聚合／搜尋／選中
+     只更新 places 標記與相機，不 destroy 整張地圖、圖磚不重載＝不閃。
+     換主題（底圖樣式）或舊 runtime 才走原本 destroy 重掛。 */
+  var canUpdateMap = !!(mapHandle && mapHandle.update && mapMountedTheme === state.theme);
+  if (!canUpdateMap) destroyMap();
   /* 聚合以完整 mapPlaces 計算（數字不少算），只裁剪要掛的標記：
      目前畫面 + 一個畫面邊界內，目標 <150；太少時補最近的供反推 */
   var allEntries = clusterEntries(mapPlaces, view.zoom, highlightId);
@@ -2115,7 +2120,7 @@ function renderMap(source) {
     };
   });
   try {
-    mapHandle = window.MapHelpers.mountMap($("mapCanvas"), {
+    var mapOptions = {
       places: places,
       baseStyle: THEMES[state.theme].map,
       center: view.center,
@@ -2155,10 +2160,19 @@ function renderMap(source) {
         if (entry.kind === "cluster") onClusterTap(entry);
         else if (entry.kind === "point") openDetail(entry.point.id, true);
       }
-    }, function () {
-      /* 舊地圖晚到的錯誤不要把剛掛好的新地圖打成打不開 */
-      if (generation === mapGeneration) onMapUnavailable();
-    });
+    };
+    if (canUpdateMap) {
+      /* 點清單／搜尋飛過去用動畫；手勢縮放後聚合更新相機幾乎不動 */
+      mapOptions.__animate = !!(state.mapFocus || state.mapToSearch);
+      if (!mapHandle.update(mapOptions)) throw new Error("map update failed");
+      window.__chopchopMapUpdates = (window.__chopchopMapUpdates || 0) + 1;
+    } else {
+      mapHandle = window.MapHelpers.mountMap($("mapCanvas"), mapOptions, function () {
+        /* 舊地圖晚到的錯誤不要把剛掛好的新地圖打成打不開 */
+        if (generation === mapGeneration) onMapUnavailable();
+      });
+      mapMountedTheme = state.theme;
+    }
   } catch (e) { onMapUnavailable(); return; }
   if (mapHandle && mapHandle.selectPlace) {
     /* 詳情開著時亮選中的點；關掉後亮剛才那個點，地圖正對著它 */
@@ -2167,6 +2181,7 @@ function renderMap(source) {
   }
 }
 function onMapUnavailable() {
+  mapMountedTheme = null;
   state.mapOk = false;
   mapRenderSig = "";
   destroyMap();
