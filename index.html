@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v22">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v22">
+<link rel="stylesheet" href="map.css?v=2026-12-30-v23">
+<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v23">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -191,7 +191,9 @@
     flex-shrink: 0; margin: 0; white-space: nowrap;
     font-size: 12px; color: var(--dim);
   }
-  #listWrap { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; }
+  #listWrap { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .points li { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+  * { -webkit-tap-highlight-color: transparent; }
   .empty {
     border-radius: 8px; background: var(--surface); color: var(--dim);
     padding: 12px; font-size: 14px; line-height: 1.6;
@@ -631,7 +633,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v22"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2026-12-30-v23"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
@@ -2262,8 +2264,15 @@ function renderPassportHome(pts) {
   box.innerHTML = '<div class="passport-recent" aria-label="最近蓋的">' + recentHtml + "</div>" +
     '<div class="passport-regions" aria-label="各地區進度">' + regionsHtml + "</div>";
 }
+var passportSigCache = "";
 function renderPassport() {
   var pts = points();
+  var sig = [pts.length, state.showProgress, state.passportType, state.passportRegion,
+    typeof passportShown !== "undefined" ? passportShown : 0,
+    Object.keys(state.collected).length,
+    collectedVersion].join("|");
+  if (sig === passportSigCache && $("passportBody").innerHTML) return;
+  passportSigCache = sig;
   var collectedCount = 0;
   pts.forEach(function (p) { if (state.collected[p.id]) collectedCount++; });
   $("progressToggle").checked = state.showProgress;
