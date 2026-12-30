@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v23">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v23">
+<link rel="stylesheet" href="map.css?v=2026-12-30-v24">
+<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v24">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -114,7 +114,7 @@
   .fill { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .scroll-fill { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; }
   #mapBox {
-    position: relative; height: 58dvh; min-height: 200px; max-height: 58dvh; flex-shrink: 0; background: var(--surface2); overflow: hidden;
+    position: relative; height: 58%; min-height: 200px; flex-shrink: 0;
     overflow: hidden; border-radius: 8px; border: 1px solid var(--border);
     background: var(--surface);
   }
@@ -633,7 +633,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v23"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2026-12-30-v24"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
@@ -1646,6 +1646,7 @@ var manualZoomTimer = null;
 var mapGesturePointers = 0; /* 目前壓在地圖上的 pointer 數（拖移／捏放進行中） */
 var mapGesturePointerIds = {};
 var mapGestureTouch = false;
+var mapGestureEndedAt = 0; /* 最後一次手勢結束時間，慣性滑動期間不檢查不重掛 */
 /* 手勢縮放量（2026-12-26 Una「放大也不會把數字展開」根因）：
    放大到建築層級畫面只剩一顆數字泡泡時，舊 checkManualZoom 因
    可用標記太少（cands<3／最遠對<70px）直接放棄，永遠不重新
@@ -1731,6 +1732,7 @@ function onMapPointerUp(e) {
   }
   if (mapGesturePointers > 0) { cancelManualZoomCheck(); return; } /* 捏放還有一指在地圖上 */
   mapGestureTouch = false; /* pointer 全放開了，touch 旗標一併清掉免得卡住 */
+  mapGestureEndedAt = Date.now();
   scheduleManualZoomCheck();
 }
 function onMapTouchStart(e) {
@@ -1763,6 +1765,7 @@ function onMapTouchEnd(e) {
   mapGesturePointers = 0;
   mapPointerPos = {};
   pinchLastDist = null;
+  mapGestureEndedAt = Date.now();
   scheduleManualZoomCheck();
 }
 function onMapWheel(e) {
@@ -1889,6 +1892,8 @@ function checkManualZoom() {
   if (state.tab !== "map" || !mapHandle || !mapRenderedView) return;
   /* 手還在地圖上（拖移／捏放進行中）不檢查、不重繪清單，等停手再說 */
   if (mapGesturePointers > 0 || mapGestureTouch) { scheduleManualZoomCheck(); return; }
+  /* 停手未滿 900ms（慣性滑動中）不檢查，排到滿 900ms 再看 */
+  if (Date.now() - mapGestureEndedAt < 900) { scheduleManualZoomCheck(); return; }
   var canvas = $("mapCanvas");
   var markers = canvas ? canvas.querySelectorAll(".maplibregl-marker") : [];
   var box = $("mapBox").getBoundingClientRect();
@@ -1940,15 +1945,8 @@ function checkManualZoom() {
        再確認一次最終位置（沒再移動會在上面提早結束，不會一直跑）。 */
     mapRenderedView = { center: { lat: center.lat, lng: center.lng }, zoom: newZoom };
     resetGestureZoom();
-    /* 標記已裁剪到畫面+邊界：拖太遠（超過約一個畫面）才重掛補標記，
-       小幅拖移維持不重掛、圖磚不重載 */
-    if (mapMountedCenter) {
-      var mPx = worldPx(mapMountedCenter.lat, mapMountedCenter.lng, newZoom);
-      var cPx = worldPx(center.lat, center.lng, newZoom);
-      var boxEl = $("mapBox");
-      var limit = Math.max(boxEl ? boxEl.clientWidth : 360, boxEl ? boxEl.clientHeight : 360);
-      if (Math.hypot(cPx.x - mPx.x, cPx.y - mPx.y) > limit) { renderMap(); return; }
-    }
+    /* 純拖移永不 remount（拖再遠也不重掛＝滑動不閃），只更新清單；
+       標記不足由下次縮放／篩選／搜尋時補齊 */
     /* 不再自我排程檢查：反推中心有誤差時會每 900ms 振盪重繪＝地圖閃爍。
        慣性滑動的最終位置由下一次手勢結束事件再檢查。 */
     return;
@@ -2001,6 +1999,13 @@ function loadMapLib() {
   return mapLibPromise;
 }
 function renderMap(source) {
+  /* 手勢／慣性中絕不 remount：已有地圖就延後合併，停手 900ms 後再說 */
+  if (mapHandle && (mapGesturePointers > 0 || mapGestureTouch ||
+      Date.now() - mapGestureEndedAt < 900) && source !== "initial" && !state.mapFocus) {
+    clearTimeout(mapRemountTimer);
+    mapRemountTimer = setTimeout(function(){ if (state.tab === "map") renderMap("gesture-deferred"); }, 950);
+    return;
+  }
   if (mapMounting) { /* 重入鎖：掛載中只合併請求，不連續 remount */
     clearTimeout(mapRemountTimer);
     mapRemountTimer = setTimeout(function(){ if (state.tab === "map") renderMap("reentry-merged"); }, 900);
