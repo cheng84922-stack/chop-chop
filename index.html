@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v32">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v32">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v33">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v33">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -488,7 +488,7 @@
     <div class="content-grid" role="group" aria-label="內容圖示選擇" id="contentGrid"></div>
     <div class="search-row">
       <div class="place-row" role="group" aria-label="地點分類" id="placeRow"></div>
-      <input id="search" aria-label="搜尋地點" placeholder="搜尋" autocomplete="off" />
+      <input id="search" aria-label="搜尋地點" placeholder="店家/神社/廟" autocomplete="off" />
       <button type="button" id="addCustomBtn" aria-label="新增我的地點">＋新增</button>
     </div>
     <div class="count-row">
@@ -741,7 +741,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v32"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v33"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0, customVersion = 0, omamoriVersion = 0;
 var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
@@ -1596,7 +1596,7 @@ function renderList() {
       : state.listViewport
         ? "這個地圖範圍還沒有" + state.itemType + "，移動或縮小地圖試試。"
         : searchLabel
-          ? "找不到「" + searchLabel + "」的" + state.itemType + "，換個地區、名稱或分類試試。"
+          ? "找不到「" + searchLabel + "」的" + state.itemType + "，換個地區、名稱或分類試試，或點新增地點自己加。"
           : (!hasCondition()
             ? myCounty() + "還沒有" + state.itemType + "資料，搜尋其他地區試試。"
             : "這個組合還沒有資料，換個分類試試。");
@@ -3440,9 +3440,10 @@ function flushPendingCustom() {
   });
 }
 function fieldError(id, msg) { var el = $(id); el.textContent = msg || ""; el.hidden = !msg; }
-function openCustomForm() {
+function openCustomForm(prefill) {
   setTab("more");
   $("customForm").hidden = false;
+  if (typeof prefill === "string" && prefill.trim()) $("cName").value = prefill.trim();
   $("cName").focus();
 }
 function saveCustomPoint() {
@@ -3550,14 +3551,14 @@ $("listWrap").addEventListener("click", function (e) {
     var a = act.getAttribute("data-empty-action");
     if (a === "retry") loadPoints();
     else if (a === "clear-search") { $("search").value = ""; applySearch(""); }
-    else if (a === "add-custom") openCustomForm();
+    else if (a === "add-custom") openCustomForm(state.search);
     else if (a === "locate") locate(true);
     return;
   }
   var btn = e.target.closest("[data-open]");
   if (btn) openDetail(btn.getAttribute("data-open"));
 });
-$("addCustomBtn").addEventListener("click", openCustomForm);
+$("addCustomBtn").addEventListener("click", function(){ openCustomForm(state.search); });
 $("onlyUngot").checked = !!state.onlyUngot;
 $("onlyUngot").addEventListener("change", function (e) {
   state.onlyUngot = !!e.target.checked;
