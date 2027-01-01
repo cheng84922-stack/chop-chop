@@ -1,4 +1,4 @@
-const BUILD='2027-01-02-v28';
+const BUILD='2027-01-02-v29';
 const C='chopchop-'+BUILD;
 const PRECACHE=['./','./index.html','./manifest.webmanifest','./icon.svg','./map-lib.js?v='+BUILD,'./map.css?v='+BUILD];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(PRECACHE)).catch(err=>caches.delete(C).then(()=>{throw err})));});
