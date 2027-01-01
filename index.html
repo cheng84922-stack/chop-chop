@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v27">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v27">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v28">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v28">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -379,7 +379,7 @@
   }
   #sheet {
     width: 100%; max-width: 42rem;
-    /* 視窗不要蓋住地圖中心：點清單後，移到該章點的地圖要露在視窗上方 */
+    /* fixed 覆蓋層：開啟不改變地圖容器高度/中心 */
     max-height: 60vh; max-height: 60dvh;
     overflow-y: auto; border-radius: 16px 16px 0 0;
     background: var(--surface); color: var(--text);
@@ -702,7 +702,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v27"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v28"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0, customVersion = 0;
 var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
@@ -2140,9 +2140,8 @@ function renderMap(source) {
       cancelManualZoomCheck(); resetGestureZoom();
       programmaticMoveUntil = Date.now() + 1400;
       var keepZoom = mapRenderedView.zoom;
-      var latShift2 = 72 * 360 / (256 * Math.pow(2, keepZoom)) *
-        Math.cos(state.mapFocus.lat * Math.PI / 180);
-      var target = { lat: state.mapFocus.lat - latShift2, lng: state.mapFocus.lng };
+      /* 中心正對章點，不加任何南北偏移（v27 的 72px 南移會讓章點往上偏） */
+      var target = { lat: state.mapFocus.lat, lng: state.mapFocus.lng };
       var opts = Object.assign({}, lastMapOptions,
         { center: target, zoom: keepZoom, __animate: !REDUCED_MOTION });
       try {
@@ -2183,13 +2182,8 @@ function renderMap(source) {
     else view = state.lastSearchView;
   }
   if (!view) view = { center: state.myPos || DEFAULT_CENTER, zoom: state.myPos ? 14 : 11 };
-  /* 詳情視窗開著時，把中心往南挪一點，選中的章點就落在視窗上方露出的
-     地圖區，不會被視窗蓋住；關掉視窗會再正對該點置中一次。 */
-  if (state.mapFocus && state.selectedId) {
-    var latShift = 72 * 360 / (256 * Math.pow(2, view.zoom)) *
-      Math.cos(view.center.lat * Math.PI / 180);
-    view = { center: { lat: view.center.lat - latShift, lng: view.center.lng }, zoom: view.zoom };
-  }
+  /* 詳情是 fixed 覆蓋層，不推地圖、不改容器高度；中心正對章點，
+     不加偏移，開/關詳情地圖都不跳。 */
   /* 依這個縮放聚合：縮小變數字圈，放大散開成圖示；
      選中的章點不聚合，永遠看得到它在哪 */
   var highlightId = state.selectedId || (state.mapFocus && state.mapFocus.id);
