@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v34">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v34">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v35">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v35">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -96,7 +96,7 @@
   }
   .chip[aria-pressed="true"] { background: #2f6fd0; border-color: #2f6fd0; color: #fff; font-weight: 600; }
   .content-grid {
-    display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px;
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
     padding-bottom: 6px; flex-shrink: 0;
   }
   .content-grid button {
@@ -636,14 +636,14 @@
 var PLACE_CATS = ["宮廟", "店家", "公家機關"];
 var CONTENT_CATS = ["風景地標", "動物植物", "神明廟宇", "交通", "吉祥物／其他"];
 var CONTENT_SETS = {
-  "印章": CONTENT_CATS, "紀念幣": CONTENT_CATS,
-  "御守": ["交通", "健康", "戀愛", "學業", "限定"],
-  "紀念品": ["籤", "繪馬", "造型", "聯名", "特殊"]
+  "印章": CONTENT_CATS.concat(["其他"]), "紀念幣": CONTENT_CATS.concat(["其他"]),
+  "御守": ["交通", "健康", "戀愛", "學業", "限定", "其他"],
+  "紀念品": ["籤", "繪馬", "造型", "聯名", "特殊", "其他"]
 };
 var CONTENT_SET_ICON = { "交通":"car","健康":"shield","戀愛":"heart","學業":"book","限定":"star",
-  "籤":"sign","繪馬":"ema","造型":"cat","聯名":"link","特殊":"gift" };
+  "籤":"sign","繪馬":"ema","造型":"cat","聯名":"link","特殊":"gift","其他":"cat" };
 var CONTENT_SET_COLOR = { "交通":"#5f52c4","健康":"#2e8a45","戀愛":"#bf3527","學業":"#22709e","限定":"#c96a10",
-  "籤":"#bf3527","繪馬":"#c96a10","造型":"#7a5fa8","聯名":"#22709e","特殊":"#2e8a45" };
+  "籤":"#bf3527","繪馬":"#c96a10","造型":"#7a5fa8","聯名":"#22709e","特殊":"#2e8a45","其他":"#8a8578" };
 var ITEM_TYPES = ["印章", "紀念幣", "御守", "紀念品"];
 var ITEM_LABEL = { "御守": "護身符/御守" };
 
@@ -723,11 +723,11 @@ var THEMES = {
 var STATUS_COLOR = {
   "正常": "#5b8c5a", "維護中": "#b07d2b", "活動限定": "#7a5fa8", "需消費": "#b07d2b",
   "需詢問": "#8a8578", "已撤除": "#a03a30", "久未驗證": "#8a8578",
-  "在售": "#5b8c5a", "限定結束": "#7a5fa8", "待複查": "#b07d2b", "已停售": "#a03a30"
+  "在售": "#5b8c5a", "免費/隨喜": "#2e8a45", "限定結束": "#7a5fa8", "待複查": "#b07d2b", "已停售": "#a03a30"
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v34"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v35"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0, customVersion = 0, omamoriVersion = 0;
 var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
@@ -1093,6 +1093,7 @@ function priceTextOf(r){
     var sym = {JPY:"¥",TWD:"NT$",EUR:"€",USD:"$",KRW:"₩",THB:"฿",MOP:"MOP$"}[r.price_currency] || ((r.price_currency||"")+" ");
     return sym + Number(r.price_amount).toLocaleString("zh-Hant");
   }
+  if (r.price_status === "免費/隨喜") return "免費/隨喜";
   if (r.price_status === "免費") return "免費";
   if (r.price_status === "官網未標價") return "官網未標價";
   return "價格未取得";
@@ -1115,7 +1116,9 @@ function rowToOmamori(r, bySlug){
   var subCat = r.feature_category === "特色籤" ? "籤"
     : r.feature_category === "繪馬" ? "繪馬"
     : r.feature_category === "神社限定造型守" ? "造型"
-    : r.feature_category === "聯名守" ? "聯名" : "特殊";
+    : r.feature_category === "聯名守" ? "聯名"
+    : r.feature_category === "特殊紀念品" ? "特殊" : "其他";
+  var isTwAmulet = r.price_currency === "TWD" && r.feature_category === "平安符";
   return {
     id: "om-" + r.id, isOmamori: true, itemType: tab, subCats: subCats, subCat: subCat, isLimited: !!r.is_limited,
     featureCategory: r.feature_category,
@@ -1129,10 +1132,10 @@ function rowToOmamori(r, bySlug){
     lat: linked ? linked.lat : null, lng: linked ? linked.lng : null,
     approxCoords: linked ? isApproxPoint(linked) : false,
     address: linked ? linked.address : undefined,
-    status: r.status || "待複查", condition: "未取得",
+    status: isTwAmulet ? "免費/隨喜" : (r.status || "待複查"), condition: "未取得",
     where: place, hours: linked ? linked.hours : "未取得",
     rule: [r.is_limited ? (r.limited_text || "限定") : null, r.category || null].filter(Boolean).join("・") || "未取得",
-    priceText: priceTextOf(r),
+    priceText: isTwAmulet ? "免費/隨喜" : priceTextOf(r),
     design: [r.feature_category, r.category, (r.name_ja && r.name_ja !== itemName) ? r.name_ja : null].filter(Boolean).join("・"),
     source: "官方來源", sourceUrl: firstValidUrl(r.source_url), sourceUrls: allValidUrls(r.source_url),
     lastRecord: r.verified_date, isReal: true, linkedSlug: r.stamp_point_slug || null
@@ -1278,9 +1281,9 @@ function getPointIndex() {
 function matchesContent(p) {
   var c = state.contentCat;
   if (c === "全部") return true;
-  if (state.itemType === "御守") return (p.subCats || []).indexOf(c) >= 0;
+  if (state.itemType === "御守") return c === "其他" ? !(p.subCats || []).length : (p.subCats || []).indexOf(c) >= 0;
   if (state.itemType === "紀念品") return p.subCat === c;
-  return p.contentCat === c;
+  return p.contentCat === (c === "其他" ? "吉祥物／其他" : c);
 }
 function candidatePoints() {
   var idx = getPointIndex();
@@ -1524,8 +1527,7 @@ function listRowHtml(p, dist) {
       : isApproxPoint(p) ? '<span class="no-coord">・位置約略</span>' : "") +
     (isEventEnded(p) ? '<span class="stale">・已結束・可能還在</span>' : "") +
     (p.featureLabel ? "・" + esc(p.featureLabel) : "") +
-    (p.priceText ? "・" + esc(p.priceText) : (typeOf(p) === "紀念幣" && p.coinPrice ? "・" + esc(p.coinPrice) : "")) +
-    "・更新 " + esc(p.lastRecord || "未取得") +
+    (p.priceText && p.priceText !== "價格未取得" ? "・" + esc(p.priceText) : (typeOf(p) === "紀念幣" && p.coinPrice ? "・" + esc(p.coinPrice) : "")) +
     (stale ? '<span class="stale">・久未更新，可能已不在</span>' : "") +
     "</span></span>" +
     '<span class="status-pill" style="background:' + (STATUS_COLOR[p.status] || "#8a8578") + '">' + esc(p.status) + "</span>" +
@@ -2285,6 +2287,11 @@ function renderMap(source) {
   /* 地圖不跟清單綁目前縣市：沒搜尋時全部有座標章點都上地圖（依類別篩選），
      縮小看得到全臺聚合；搜尋地區時 mapFiltered 已篩該區，地圖飛過去。 */
   var mapPlaces = mapFiltered().filter(hasCoords);
+  /* 同廟多品項地圖一標點：同 linkedSlug 只留代表，點開詳情列全部 */
+  (function(){ var seen={}, out=[];
+    mapPlaces.forEach(function(p){ var k=p.linkedSlug ? "slug:"+p.linkedSlug : null;
+      if(k && seen[k]) return; if(k) seen[k]=1; out.push(p); });
+    mapPlaces=out; })();
   if (!window.MapHelpers || !window.HatchMaps) { loadMapLib().then(function(){ if(state.tab==="map") renderMap(); }, onMapUnavailable); return; }
   var generation = ++mapGeneration;
   /* 點了清單或地圖圖示，地圖先移到該章點（沒座標移到所在城市）；
@@ -2513,7 +2520,7 @@ function renderPassportHome(pts) {
     ? recent.map(function (p) {
         var c = state.collected[p.id] || {};
         return '<button type="button" data-open="' + esc(p.id) + '" aria-label="最近蓋的：' + esc(p.name) + '">' +
-          esc(p.name.replace("示意・", "")) + (c.date ? "・" + esc(c.date.slice(5)) : "") + "</button>";
+          esc((ITEM_LABEL[typeOf(p)]||typeOf(p)) + "・" + p.name.replace("示意・", "")) + (c.date ? "・" + esc(c.date.slice(5)) : "") + "</button>";
       }).join("")
     : '<span class="empty-recent">還沒蓋章，去地圖找第一個</span>';
   /* 地區小條：完整計數，缺哪區（0）一眼看到 */
@@ -2552,8 +2559,8 @@ function renderPassport() {
     collectedVersion].join("|");
   if (sig === passportSigCache && $("passportBody").innerHTML) return;
   passportSigCache = sig;
-  var progressPts = state.passportType === "全部" ? official
-    : official.filter(function(p){ return typeOf(p) === state.passportType; });
+  var progressPts = official.filter(function(p){ return hasCoords(p) &&
+    (state.passportType === "全部" || typeOf(p) === state.passportType); });
   var collectedCount = 0;
   progressPts.forEach(function (p) { if (state.collected[p.id]) collectedCount++; });
   $("progressToggle").checked = state.showProgress;
@@ -2884,7 +2891,7 @@ function renderDetail() {
   var sourceHtml = urls.length
     ? '<span class="source-links">' + urls.map(function(u,i){ var host=u; try{host=new URL(u).hostname;}catch(e){}
         return '<a href="'+esc(u)+'" target="_blank" rel="noreferrer">'+esc(i===0&&p.source&&p.source!=="未取得"?p.source:host)+'</a>'; }).join("") +
-      '<span class="source-note">官方頁不一定有章圖，蓋章位置看上方「'+(isCoin?"在哪裡":"去哪蓋")+'」。</span></span>'
+'</span>'
     : esc(p.source);
   function isMissing(v){ return !v || /^未取得/.test(String(v)); }
   var missing=[]; if(isMissing(p.hours))missing.push("時間"); if(isMissing(p.rule))missing.push("條件");
@@ -2918,24 +2925,27 @@ function renderDetail() {
       (STATUS_COLOR[p.status] || "#8a8578") + '">' + esc(p.status) + "</span>" +
       (isEventEnded(p) ? '<span class="stale" style="margin-left:6px">已結束・可能還在，去前詢問</span>' : "") +
       (!isCoin && p.condition && p.condition!=="未取得" ? '<span style="margin-left:6px">章面' + esc(p.condition) + "</span>" : "") + (p.featureLabel ? '<span style="margin-left:6px">' + esc(p.featureLabel) + "</span>" : "") + "</dd></div>" +
-    (isCoin && !isMissing(p.priceText || p.coinPrice) ? "<div><dt>價格</dt><dd>" + esc(p.priceText || p.coinPrice) + "</dd></div>" : "") +
+    ((isCoin || p.isOmamori) && p.priceText && p.priceText !== "價格未取得" ? "<div><dt>價格</dt><dd>" + esc(p.priceText) + "</dd></div>" : "") +
     (!isMissing(p.design) ? "<div><dt>" + (p.isOmamori ? "品項" : "章面長相") + "</dt><dd>" + esc(p.design) + "</dd></div>" : "") +
     "<div><dt>" + (isCoin ? "在哪裡" : "去哪蓋") + "</dt><dd>" + esc(p.where) + "</dd></div>" +
     (p.address ? "<div><dt>地址</dt><dd>" + esc(p.address) + "</dd></div>" : "") +
-    "<div><dt>地圖</dt><dd>" + (hasCoords(p) && !isApproxPoint(p)
-      ? "已標在上面的地圖上"
-      : hasCoords(p)
-        ? '<span class="no-coord">位置約略，去前詢問</span>（地圖上是大概位置）'
-        : '<span class="no-coord">位置未取得，去前詢問</span>（還沒座標，地圖先移到所在區／城市中心）') +
-    "</dd></div>" +
+    (hasCoords(p) && !isApproxPoint(p) ? "" :
+      "<div><dt>地圖</dt><dd>" + (hasCoords(p)
+        ? '<span class="no-coord">位置約略，去前詢問</span>'
+        : '<span class="no-coord">位置未取得，去前詢問</span>') + "</dd></div>") +
     (isMissing(p.hours) ? "" : "<div><dt>時間</dt><dd>" + esc(p.hours) + "</dd></div>") +
     (isMissing(p.rule) ? "" : "<div><dt>條件</dt><dd>" + esc(p.rule) + "</dd></div>") +
     "<div><dt>來源</dt><dd>" + sourceHtml + "</dd></div>" +
-    (isMissing(p.lastRecord) ? "" : "<div><dt>最後更新</dt><dd>" + esc(p.lastRecord) +
-      (monthsSince(p.lastRecord) >= 12 ? '<span class="stale" style="margin-left:6px">久未更新，可能已不在</span>' : "") +
-      "</dd></div>") +
     "</dl>" +
-    (missing.length ? '<div class="missing-line">'+esc(missing.join("、"))+'未取得，去前詢問</div>' : "") +
+    (function(){ var same=points().filter(function(q){ return q.id!==p.id &&
+        ((p.linkedSlug && q.linkedSlug===p.linkedSlug) ||
+         (p.isOmamori && q.isOmamori && q.where===p.where)); });
+      if(!same.length) return "";
+      return '<div class="detail-summary">同地點品項</div>' + same.slice(0,30).map(function(q){
+        return '<button type="button" class="row" data-open="'+esc(q.id)+'" style="width:100%;text-align:left">' +
+          esc((ITEM_LABEL[typeOf(q)]||typeOf(q))+"・"+q.name) +
+          (q.priceText && q.priceText!=="價格未取得" ? "・"+esc(q.priceText) : "") + "</button>"; }).join(""); })() +
+    "" +
     "</div>" +
     '<div class="sheet-actions">' +
     (c
