@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v28">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v28">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v29">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v29">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -66,7 +66,7 @@
     display: flex; align-items: center; gap: 8px;
   }
   #search {
-    flex: 1 1 auto; min-width: 0;
+    flex: 1 1 0; min-width: 0; height: 44px;
     border: 1px solid var(--border); border-radius: 6px;
     background: var(--surface); color: var(--text);
     /* 字體 16px：iOS 點輸入框時不會自動放大整個畫面 */
@@ -189,7 +189,7 @@
     box-shadow: 0 1px 5px rgba(0,0,0,0.45);
   }
   #countLine {
-    flex-shrink: 0; margin: 0; white-space: nowrap;
+    flex-shrink: 0; margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     font-size: 12px; color: var(--dim);
   }
   #listWrap { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
@@ -450,7 +450,8 @@
   .custom-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .custom-actions button { height:44px; min-height:44px; border-radius:8px; border:1px solid var(--border); font-size:14px; font-weight:600; white-space:nowrap; }
   #saveCustomBtn { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
-  #addCustomBtn { width:100%; height:44px; min-height:44px; margin-top:8px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); font-size:14px; font-weight:600; }
+  #addCustomBtn { flex:0 0 auto; height:44px; min-height:44px; padding:0 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); font-size:14px; font-weight:600; white-space:nowrap; }
+  .custom-list .sub { display:block; font-size:11px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .custom-list { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:4px; }
   .custom-list li { display:flex; align-items:center; gap:8px; min-height:44px; border-radius:6px; background:var(--surface2); padding:4px 6px 4px 10px; font-size:13px; }
   .custom-list .nm { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -483,8 +484,9 @@
     <div class="content-grid" role="group" aria-label="印章內容圖示選擇" id="contentGrid"></div>
     <div class="search-row">
       <input id="search" aria-label="搜尋地點" placeholder="搜尋地點或地區" autocomplete="off" />
-      <p id="countLine"></p>
+      <button type="button" id="addCustomBtn" aria-label="新增我的地點">＋新增地點</button>
     </div>
+    <p id="countLine"></p>
     <div class="fill">
       <div id="mapBox">
         <div id="mapCanvas"></div>
@@ -560,8 +562,7 @@
       </div>
       <div class="card settings-card">
         <div class="title">我的地點</div>
-        <div class="label">自己發現的章，存這支手機，不進官方進度分母。</div>
-        <button type="button" id="addCustomBtn">＋新增我的地點</button>
+        <div class="label">自己發現的章，先存這支手機並送審核，通過才變正式章點；不進官方進度分母。新增按鈕在地圖搜尋框旁邊。</div>
         <div class="custom-form" id="customForm" hidden>
           <label class="field-label" for="cName">名稱（必填）</label>
           <input id="cName" placeholder="例如：巷口小廟" autocomplete="off" />
@@ -578,6 +579,10 @@
             <input id="cLng" inputmode="decimal" placeholder="經度（可不填）" aria-label="經度" />
           </div>
           <p class="field-error" id="cCoordError" role="alert" hidden></p>
+          <label class="setting-check" style="margin-top:0">只存手機，不送審核
+            <input type="checkbox" id="cLocalOnly" aria-label="只存手機不送審核" />
+          </label>
+          <div class="label">不勾選：儲存後送審核，通過才公開成正式章點；審核前只有你看得到。離線會先存手機，連上自動送。</div>
           <div class="custom-actions">
             <button type="button" id="cancelCustomBtn">取消</button>
             <button type="button" id="saveCustomBtn">儲存地點</button>
@@ -702,7 +707,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v28"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v29"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0, customVersion = 0;
 var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
@@ -1115,7 +1120,9 @@ state.customPoints = state.customPoints.filter(function (p) {
     itemType:"印章", series:"我的地點", lat:(typeof p.lat==="number"?p.lat:null),
     lng:(typeof p.lng==="number"?p.lng:null), status:"正常", condition:"未取得",
     where:String(p.where||"未取得"), hours:"未取得", rule:"未取得",
-    source:"自己新增", sourceUrls:[], lastRecord:String(p.lastRecord||""), isCustom:true };
+    source:"自己新增", sourceUrls:[], lastRecord:String(p.lastRecord||""), isCustom:true,
+    submitState:(["pending","sent","failed","local"].indexOf(p.submitState)>=0?p.submitState:"local"),
+    submittedAt:String(p.submittedAt||"") };
 });
 var pointsCache = { base:null, custom:-1, merged:null };
 function points() {
@@ -2831,7 +2838,9 @@ function renderDetail() {
     "</div>" +
     (state.detailError ? '<p class="field-error" role="alert" style="margin-top:8px">' + esc(state.detailError) + "</p>" : "") +
     (p.isCustom
-      ? '<button type="button" class="gone-btn" id="deleteCustomBtn" aria-label="刪除我的地點：' + esc(p.name) + '">刪除我的地點</button>'
+      ? '<p class="label" style="margin-top:8px">審核狀態：' + esc(SUBMIT_LABEL[p.submitState || "local"]) + '</p>' +
+        (p.submitState === "sent" ? "" : '<button type="button" class="gone-btn" id="submitCustomBtn">' + (p.submitState === "failed" ? "重送審核" : "送審核") + '</button>') +
+        '<button type="button" class="gone-btn" id="deleteCustomBtn" aria-label="刪除我的地點：' + esc(p.name) + '">刪除我的地點</button>'
       : '<button type="button" class="gone-btn" id="goneFromDetail"' +
     (state.sendingReport || hasReportedGone(p) ? " disabled" : "") +
     ' aria-label="' + (hasReportedGone(p) ? "已回報" + goneLabel(p) + "，待審核" : goneLabel(p) + "，一鍵回報") + '">' +
@@ -2849,6 +2858,8 @@ function renderDetail() {
   $("photoInput").addEventListener("change", function (e) { onPhoto(e, p); });
   var goneBtn = $("goneFromDetail");
   if (goneBtn) goneBtn.addEventListener("click", function () { reportGone(p); });
+  var subBtn = $("submitCustomBtn");
+  if (subBtn) subBtn.addEventListener("click", function () { submitCustomPoint(p); setTimeout(renderDetail, 900); });
   var delBtn = $("deleteCustomBtn");
   if (delBtn) delBtn.addEventListener("click", function () { deleteCustomPoint(p); });
   var repBtn = $("reportFromDetail");
@@ -3116,7 +3127,7 @@ function updateOfflineBanner() {
   $("offlineBanner").hidden = !off;
 }
 window.addEventListener("offline", updateOfflineBanner);
-window.addEventListener("online", function () { updateOfflineBanner(); setNotice("已連上網路"); });
+window.addEventListener("online", function () { updateOfflineBanner(); setNotice("已連上網路"); flushPendingCustom(); });
 function loadPoints() {
   try { var cssV = getComputedStyle(document.documentElement).getPropertyValue("--chopchop-build").trim().replace(/["']/g,""); if (cssV) checkBuild("map.css", cssV); } catch(e) {}
   var seq = ++loadSeq;
@@ -3227,13 +3238,56 @@ function reportGone(p) {
 }
 
 /* ---------- 我的地點（localStorage） ---------- */
+var SUBMIT_LABEL = { pending:"待送審核（連上自動送）", sent:"已送審核，待通過", failed:"送審核失敗，可重送", local:"只存手機，未送審核" };
 function renderCustomList() {
   var ul = $("customList"); if (!ul) return;
   ul.innerHTML = state.customPoints.map(function (p) {
-    return '<li><span class="nm">' + esc(p.name) + (state.collected[p.id] ? "・已蓋章" : "") + '</span>' +
+    var st = p.submitState || "local";
+    return '<li><span class="nm">' + esc(p.name) + (state.collected[p.id] ? "・已蓋章" : "") +
+      '<span class="sub">' + esc(SUBMIT_LABEL[st] || SUBMIT_LABEL.local) + '</span></span>' +
+      (st === "sent" ? "" : '<button type="button" data-custom-submit="' + esc(p.id) + '">' + (st === "failed" ? "重送" : "送審核") + '</button>') +
       '<button type="button" data-custom-open="' + esc(p.id) + '">看詳情</button>' +
       '<button type="button" data-custom-delete="' + esc(p.id) + '">刪除</button></li>';
   }).join("");
+}
+function persistCustom() { return save("chopchop-custom-points", state.customPoints); }
+/* 投稿送既有 stamp_reports：anon 依 RLS 只能 insert review_status=待審核，
+   stamp_point_id 留空、report_type=新地點投稿、內容放 message JSON。
+   審核通過後由維護者建 stamp_points 發布；未通過前不公開、不進正式清單。 */
+var submittingCustom = {};
+function submitCustomPoint(p, quiet) {
+  if (!p || p.submitState === "sent" || submittingCustom[p.id]) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    p.submitState = "pending"; persistCustom(); renderCustomList();
+    if (!quiet) setNotice("已存我的地點，離線待送審核，連上自動送");
+    return;
+  }
+  submittingCustom[p.id] = true;
+  p.submitState = "pending"; persistCustom(); renderCustomList();
+  fetchWithTimeout(SUPABASE_URL + "/rest/v1/stamp_reports", {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + SUPABASE_PUBLISHABLE_KEY,
+      "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({
+      stamp_point_id: null, report_type: "新地點投稿", reported_status: "正常",
+      stamp_condition: "未取得", review_status: "待審核",
+      message: "[新地點投稿] " + JSON.stringify({ name:p.name, district:p.district, city:p.city,
+        where:p.where, lat:p.lat, lng:p.lng, client_id:p.id, build:BUILD })
+    })
+  }, 8000).then(function (res) {
+    if (!res.ok) throw new Error("stamp_reports " + res.status);
+    p.submitState = "sent"; p.submittedAt = new Date().toISOString();
+    persistCustom(); renderCustomList();
+    setNotice("已送審核，通過才變正式章點：" + p.name);
+  }).catch(function () {
+    p.submitState = "failed"; persistCustom(); renderCustomList();
+    setNotice("地點已存手機，送審核失敗，可到設定重送");
+  }).then(function () { delete submittingCustom[p.id]; });
+}
+function flushPendingCustom() {
+  state.customPoints.forEach(function (p) {
+    if (p.submitState === "pending") submitCustomPoint(p, true); /* failed 手動重送，避免每次開頁重打 */
+  });
 }
 function fieldError(id, msg) { var el = $(id); el.textContent = msg || ""; el.hidden = !msg; }
 function openCustomForm() {
@@ -3261,7 +3315,8 @@ function saveCustomPoint() {
     contentCat:"吉祥物／其他", itemType:"印章", series:"我的地點", lat:lat, lng:lng,
     status:"正常", condition:"未取得", where:$("cWhere").value.trim() || "未取得",
     hours:"未取得", rule:"未取得", source:"自己新增", sourceUrls:[],
-    lastRecord:localDateStr(), isCustom:true };
+    lastRecord:localDateStr(), isCustom:true,
+    submitState:($("cLocalOnly").checked ? "local" : "pending"), submittedAt:"" };
   var next = state.customPoints.concat([point]);
   if (!save("chopchop-custom-points", next)) {
     fieldError("cCoordError", "存不下（手機紀錄空間已滿），地點未存，填的內容還在。"); return;
@@ -3270,11 +3325,12 @@ function saveCustomPoint() {
   distCache = { key:"", map:null };
   $("customForm").hidden = true;
   $("cName").value = ""; $("cDistrict").value = ""; $("cWhere").value = "";
-  $("cLat").value = ""; $("cLng").value = ""; $("cUsePos").checked = false;
-  setNotice("已新增我的地點：" + name);
+  $("cLat").value = ""; $("cLng").value = ""; $("cUsePos").checked = false; $("cLocalOnly").checked = false;
+  setNotice(point.submitState === "local" ? "已新增我的地點（只存手機）：" + name : "已新增我的地點，送審核中：" + name);
   state.itemType = "印章"; renderItemSwitch();
   setTab("map"); renderList(); renderMap();
   openDetail(point.id);
+  if (point.submitState === "pending") submitCustomPoint(point);
 }
 function deleteCustomPoint(p) {
   showConfirm("刪除我的地點？", "刪除「" + p.name + "」" +
@@ -3352,6 +3408,12 @@ $("addCustomBtn").addEventListener("click", openCustomForm);
 $("cancelCustomBtn").addEventListener("click", function () { $("customForm").hidden = true; });
 $("saveCustomBtn").addEventListener("click", saveCustomPoint);
 $("customList").addEventListener("click", function (e) {
+  var sub = e.target.closest("[data-custom-submit]");
+  if (sub) {
+    var sp = getPointIndex().byId[sub.getAttribute("data-custom-submit")];
+    if (sp) submitCustomPoint(sp);
+    return;
+  }
   var open = e.target.closest("[data-custom-open]");
   if (open) { setTab("map"); openDetail(open.getAttribute("data-custom-open")); return; }
   var del = e.target.closest("[data-custom-delete]");
@@ -3492,6 +3554,7 @@ renderLocateBtn();
 renderList();
 renderMap();
 updateOfflineBanner();
+flushPendingCustom();
 loadPoints();
 locate(false);
 </script>
