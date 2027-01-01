@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2026-12-30-v25">
-<link rel="preload" as="script" href="map-lib.js?v=2026-12-30-v25">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v26">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v26">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -345,6 +345,17 @@
   #exportBtn { border: 1px solid var(--border); background: var(--surface2); }
   #clearBtn { border: 1px solid var(--border); color: var(--dim); }
   .data-note { margin-top: 8px; font-size: 12px; color: var(--dim); line-height: 1.5; }
+  #confirmWrap{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:20px}
+  #confirmWrap[hidden]{display:none}
+  .confirm-box{background:var(--surface);color:var(--text);border-radius:14px;padding:16px;max-width:22rem;width:100%}
+  .confirm-box h3{margin:0 0 8px;font-size:16px}.confirm-box p{margin:0 0 14px;font-size:14px;line-height:1.6;color:var(--dim)}
+  .confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .confirm-actions button{min-height:44px;border-radius:8px;border:1px solid var(--border);font-size:14px;font-weight:600}
+  .confirm-actions .danger{background:#c8402e;color:#fff;border-color:#c8402e}
+  .confirm-actions .wide{grid-column:1/-1}
+  .detail-summary{border-radius:8px;background:var(--surface2);padding:8px 10px;font-size:14px;line-height:1.6;margin-bottom:8px}
+  .source-links{display:flex;flex-direction:column;gap:4px}.source-note{font-size:12px;color:var(--dim);line-height:1.5}
+  .missing-line{font-size:12px;color:var(--dim);padding:6px 0}
 
   /* ---- 底部切換 ---- */
   nav.tabs {
@@ -529,6 +540,10 @@
   <div id="sheetWrap" hidden>
     <div id="sheet" role="dialog" aria-modal="true"></div>
   </div>
+  <div id="confirmWrap" hidden><div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <h3 id="confirmTitle"></h3><p id="confirmText"></p>
+    <div class="confirm-actions" id="confirmActions"></div>
+  </div></div>
 </div>
 
 <!-- map-lib.js 由程式首屏後載入，不阻塞清單 -->
@@ -633,7 +648,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2026-12-30-v25"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v26"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0;
 function checkBuild(part, got) {
   if (got === BUILD) return true;
@@ -835,6 +850,13 @@ function isEventEnded(p) {
   if (latest) return latest < today;
   return /已結束|已於[^。；]*結束/.test(text);
 }
+function allValidUrls(raw) {
+  var text = Array.isArray(raw) ? raw.join(" ") : String(raw || "");
+  var found = text.match(/https?:\/\/[^\s"'<>，。；;、]+/gi) || [], out = [], seen = {};
+  found.forEach(function(u){ u=u.replace(/[)\]}>」』】.,，。;；:：]+$/,"");
+    try{ var q=new URL(u); if((q.protocol==="http:"||q.protocol==="https:")&&q.hostname.indexOf(".")>=0&&!seen[u]){seen[u]=1;out.push(u);} }catch(e){}
+  }); return out;
+}
 function firstValidUrl(raw) {
   /* source_url 可能塞多個 URL（「url1 ; url2」）：取第一個有效的，
      整串塞進 href 會變壞連結。尾巴標點不算 URL 的一部分。 */
@@ -881,7 +903,7 @@ function rowToPoint(r) {
     hours: r.opening_hours_text || "未取得",
     rule: r.conditions_text || "未取得，建議先詢問現場",
     source: r.source_name || "未取得",
-    sourceUrl: firstValidUrl(r.source_url),
+    sourceUrl: firstValidUrl(r.source_url), sourceUrls: allValidUrls(r.source_url),
     lastRecord: r.last_recorded_update_date,
     isReal: true, isSample: r.is_sample
   };
@@ -1376,6 +1398,7 @@ function renderList() {
 /* ---------- 地圖 ---------- */
 var mapHandle = null, mapEntriesCache = [], mapTimer = null, mapRenderedView = null, mapClusterZoom = null;
 var mapFilterSig = "", lastMapMountAt = 0, mapRemountTimer = null, mapMounting = false;
+var mapBaseSig = "", lastMapOptions = null, programmaticMoveUntil = 0; /* 點清單程式移圖期間，停手檢查不得把清單換成新範圍 */
 var mapRenderSig = "", mapMountedCenter = null;
 /* 搜尋結果的中心與縮放：框住符合的章點（點多時去掉最外圍 5%，
    免得一兩個偏遠點把整個地區拉得太小），縮放依地圖實際大小算。 */
@@ -1890,6 +1913,7 @@ function resolveManualView(cands, nearCands, box, renderedView, pendingDelta) {
 }
 function checkManualZoom() {
   if (state.tab !== "map" || !mapHandle || !mapRenderedView) return;
+  if (Date.now() < programmaticMoveUntil) return; /* 程式移圖不是使用者拖/縮，清單保留 */
   /* 手還在地圖上（拖移／捏放進行中）不檢查、不重繪清單，等停手再說 */
   if (mapGesturePointers > 0 || mapGestureTouch) { scheduleManualZoomCheck(); return; }
   /* 停手未滿 900ms（慣性滑動中）不檢查，排到滿 900ms 再看 */
@@ -2024,6 +2048,34 @@ function renderMap(source) {
   }
   $("mapCanvas").hidden = false;
   $("mapFallback").hidden = true;
+  /* 點清單/地圖點選中快速路徑：只平滑平移相機（zoom 不變）＋亮選中點，
+     不跑 filtered/mapFiltered/全量聚合、不換清單範圍、不 remount。
+     選中點不在目前標記（被聚合/裁剪）才走下面完整路徑（zoom 仍不變）。 */
+  if (source === "select" && state.mapFocus && mapHandle && mapHandle.update &&
+      mapRenderedView && lastMapOptions && mapMountedTheme === state.theme) {
+    var selIdx = entryIndexForPoint(state.mapFocus.id);
+    var baseNow = [state.itemType, state.placeCat, state.contentCat,
+      normalizeSearch(state.search), state.theme, collectedVersion,
+      state.dataState, dataVersion].join("|");
+    if (selIdx >= 0 && baseNow === mapBaseSig) {
+      cancelManualZoomCheck(); resetGestureZoom();
+      programmaticMoveUntil = Date.now() + 1400;
+      var keepZoom = mapRenderedView.zoom;
+      var latShift2 = 72 * 360 / (256 * Math.pow(2, keepZoom)) *
+        Math.cos(state.mapFocus.lat * Math.PI / 180);
+      var target = { lat: state.mapFocus.lat - latShift2, lng: state.mapFocus.lng };
+      var opts = Object.assign({}, lastMapOptions,
+        { center: target, zoom: keepZoom, __animate: true });
+      try {
+        if (!mapHandle.update(opts)) throw new Error("map update failed");
+      } catch (e) { onMapUnavailable(); return; }
+      lastMapOptions = opts;
+      mapRenderedView = { center: target, zoom: keepZoom };
+      window.__chopchopSelectPans = (window.__chopchopSelectPans || 0) + 1;
+      if (mapHandle.selectPlace) mapHandle.selectPlace(selIdx);
+      return;
+    }
+  }
   var results = filtered();
   /* 地圖不跟清單綁目前縣市：沒搜尋時全部有座標章點都上地圖（依類別篩選），
      縮小看得到全臺聚合；搜尋地區時 mapFiltered 已篩該區，地圖飛過去。 */
@@ -2037,7 +2089,9 @@ function renderMap(source) {
      沒定位回臺北市。 */
   var view = null;
   if (state.mapFocus) {
-    view = { center: { lat: state.mapFocus.lat, lng: state.mapFocus.lng }, zoom: state.mapFocus.zoom };
+    /* 選中只平移不改 zoom：沿用目前縮放（還沒地圖才用 focus 建議值） */
+    view = { center: { lat: state.mapFocus.lat, lng: state.mapFocus.lng },
+      zoom: mapRenderedView ? mapRenderedView.zoom : state.mapFocus.zoom };
   } else if (state.mapManualView) {
     view = state.mapManualView;
   } else if (state.mapToSearch && state.search.trim() !== "") {
@@ -2092,6 +2146,10 @@ function renderMap(source) {
   mapMounting = true;
   setTimeout(function(){ mapMounting = false; }, 900);
   mapRenderSig = sig; mapFilterSig = filterSig;
+  mapBaseSig = [state.itemType, state.placeCat, state.contentCat,
+    normalizeSearch(state.search), state.theme, collectedVersion,
+    state.dataState, dataVersion].join("|");
+  if (state.mapFocus) { cancelManualZoomCheck(); programmaticMoveUntil = Date.now() + 1400; }
   /* v25 改善設計：runtime 支援 update 時，篩選／縮放聚合／搜尋／選中
      只更新 places 標記與相機，不 destroy 整張地圖、圖磚不重載＝不閃。
      換主題（底圖樣式）或舊 runtime 才走原本 destroy 重掛。 */
@@ -2161,6 +2219,7 @@ function renderMap(source) {
         else if (entry.kind === "point") openDetail(entry.point.id, true);
       }
     };
+    lastMapOptions = mapOptions;
     if (canUpdateMap) {
       /* 點清單／搜尋飛過去用動畫；手勢縮放後聚合更新相機幾乎不動 */
       mapOptions.__animate = !!(state.mapFocus || state.mapToSearch);
@@ -2495,15 +2554,17 @@ function approxCenterFor(p) {
    所在區／城市中心，不只靠外開地圖，Google Maps 連結在詳情作備用。 */
 function focusForPoint(p) {
   if (!p) return null;
+  /* 點清單只平移不放大縮小：zoom 一律沿用目前畫面（無地圖才給預設） */
+  var keepZoom = mapRenderedView ? mapRenderedView.zoom : (state.myPos ? 14 : 11);
   if (hasCoords(p) && !p.approxCoords && !p.sharedCoords)
-    return { id: p.id, lat: p.lat, lng: p.lng, zoom: 16, approx: false };
+    return { id: p.id, lat: p.lat, lng: p.lng, zoom: keepZoom, approx: false };
   if (hasCoords(p)) {
     var disp = mapCoords(p);
-    return { id: p.id, lat: disp.mapLat, lng: disp.mapLng, zoom: 13, approx: true };
+    return { id: p.id, lat: disp.mapLat, lng: disp.mapLng, zoom: keepZoom, approx: true };
   }
   var center = approxCenterFor(p);
   if (!center) return null;
-  return { id: p.id, lat: center.lat, lng: center.lng, zoom: center.zoom, approx: true };
+  return { id: p.id, lat: center.lat, lng: center.lng, zoom: keepZoom, approx: true };
 }
 /* Google Maps 連結：資料有存連結就用存的；沒有就用「名稱＋地址／地區」
    組搜尋連結，不必先把地址存進資料庫也能找到，導航同理。 */
@@ -2539,9 +2600,12 @@ function openDetail(id, fromMap) {
        關掉詳情就停在那裡看附近；按目前位置／搜尋／換篩選才離開。 */
     var focus = focusForPoint(selectedPoint());
     if (focus) {
+      /* 只選中開詳情：不動 listViewport/mapManualView，附近清單保留；
+         取消待執行的停手檢查，程式平移不會被誤判成使用者拖圖換清單 */
+      cancelManualZoomCheck(); resetGestureZoom();
+      programmaticMoveUntil = Date.now() + 1400;
       state.mapFocus = focus;
-      state.mapManualView = null;
-      renderMap();
+      renderMap("select");
     } else if (mapHandle && mapHandle.selectPlace) {
       var idx = entryIndexForPoint(id);
       mapHandle.selectPlace(idx >= 0 ? idx : null);
@@ -2558,10 +2622,12 @@ function closeDetail() {
     if (mapHandle && mapHandle.selectPlace) mapHandle.selectPlace(null);
     return;
   }
-  /* 關掉視窗後地圖再正對剛才那個章點置中（開著時有往南挪避開視窗），
-     那個點保持放大＋名稱，不會回到原來的位置。 */
-  if (state.tab === "map" && state.mapFocus) renderMap();
-  else if (mapHandle && mapHandle.selectPlace) mapHandle.selectPlace(null);
+  /* 關掉詳情地圖不動（不再二次置中/縮放，清單也不換）；
+     剛才那個點保持亮著，使用者拖/縮/搜尋才改清單。 */
+  if (state.tab === "map" && state.mapFocus && mapHandle && mapHandle.selectPlace) {
+    var idx2 = entryIndexForPoint(state.mapFocus.id);
+    mapHandle.selectPlace(idx2 >= 0 ? idx2 : null);
+  } else if (mapHandle && mapHandle.selectPlace) mapHandle.selectPlace(null);
 }
 /* 同地點／同一帶放大了還併在一起的章點，點數字跳這張清單選一個 */
 function renderClusterSheet(entry) {
@@ -2610,10 +2676,17 @@ function renderDetail() {
   var tagStyle = !isCoin
     ? "border-color:#c8402e;color:#d96a58;background:rgba(200,64,46,0.14)"
     : "border-color:#9aa3b1;color:var(--text);background:rgba(174,182,194,0.22)";
-  var sourceUrl = firstValidUrl(p.sourceUrl);
-  var sourceHtml = sourceUrl
-    ? '<a href="' + esc(sourceUrl) + '" target="_blank" rel="noreferrer">' + esc(p.source) + "</a>"
+  var urls = (p.sourceUrls && p.sourceUrls.length) ? p.sourceUrls : allValidUrls(p.sourceUrl);
+  var sourceHtml = urls.length
+    ? '<span class="source-links">' + urls.map(function(u,i){ var host=u; try{host=new URL(u).hostname;}catch(e){}
+        return '<a href="'+esc(u)+'" target="_blank" rel="noreferrer">'+esc(i===0&&p.source&&p.source!=="未取得"?p.source:host)+'</a>'; }).join("") +
+      '<span class="source-note">官方頁不一定有章圖，蓋章位置看上方「'+(isCoin?"在哪裡":"去哪蓋")+'」。</span></span>'
     : esc(p.source);
+  function isMissing(v){ return !v || /^未取得/.test(String(v)); }
+  var missing=[]; if(isMissing(p.hours))missing.push("時間"); if(isMissing(p.rule))missing.push("條件");
+  if(isCoin&&isMissing(p.coinPrice))missing.push("價格"); if(isCoin&&isMissing(p.coinDesign))missing.push("圖案");
+  if(isMissing(p.lastRecord))missing.push("最後更新");
+  var summary=[p.status, isMissing(p.where)?null:p.where, isMissing(p.hours)?null:p.hours].filter(Boolean).join("・");
   /* 位置約略／sharedCoords（或還沒座標）禁止導航：座標只是區／城市
      中心或跨縣市退回值，導過去會走錯地方。這種章點不顯示導航按鈕，
      只標「位置約略，去前詢問」，Google Maps 查看保留用名稱搜尋。 */
@@ -2631,6 +2704,7 @@ function renderDetail() {
     (p.isSample ? '<span class="sample-tag">示意</span>' : "") + "</p></div>" +
     '<button type="button" id="closeSheet" aria-label="關閉詳情">關閉</button></div>' +
     '<div class="sheet-body">' +
+    (summary ? '<div class="detail-summary">'+esc(summary)+'</div>' : "") +
     (c && c.photo ? '<img class="sheet-photo" src="' + esc(c.photo) + '" alt="' + esc(p.name) + '的蓋章照片" />' : "") +
     (c ? '<span class="got-stamp' + (state.justStamped ? " stamp-in" : "") + '"><span class="big">' +
       (isCoin ? "收集了" : "蓋過了") + '</span><span class="small">' + esc(c.date || "已收集") + "</span></span>" : "") +
@@ -2638,9 +2712,9 @@ function renderDetail() {
     "<div><dt>" + (isCoin ? "狀況" : "章況") + '</dt><dd><span class="status-pill" style="background:' +
       (STATUS_COLOR[p.status] || "#8a8578") + '">' + esc(p.status) + "</span>" +
       (isEventEnded(p) ? '<span class="stale" style="margin-left:6px">已結束・可能還在，去前詢問</span>' : "") +
-      (!isCoin ? '<span style="margin-left:6px">章面' + esc(p.condition) + "</span>" : "") + "</dd></div>" +
-    (isCoin ? "<div><dt>價格</dt><dd>" + esc(p.coinPrice || "未取得") + "</dd></div>" : "") +
-    (isCoin ? "<div><dt>圖案</dt><dd>" + esc(p.coinDesign || "未取得") + "</dd></div>" : "") +
+      (!isCoin && p.condition && p.condition!=="未取得" ? '<span style="margin-left:6px">章面' + esc(p.condition) + "</span>" : "") + "</dd></div>" +
+    (isCoin && !isMissing(p.coinPrice) ? "<div><dt>價格</dt><dd>" + esc(p.coinPrice) + "</dd></div>" : "") +
+    (isCoin && !isMissing(p.coinDesign) ? "<div><dt>圖案</dt><dd>" + esc(p.coinDesign) + "</dd></div>" : "") +
     "<div><dt>" + (isCoin ? "在哪裡" : "去哪蓋") + "</dt><dd>" + esc(p.where) + "</dd></div>" +
     (p.address ? "<div><dt>地址</dt><dd>" + esc(p.address) + "</dd></div>" : "") +
     "<div><dt>地圖</dt><dd>" + (hasCoords(p) && !isApproxPoint(p)
@@ -2649,16 +2723,18 @@ function renderDetail() {
         ? '<span class="no-coord">位置約略，去前詢問</span>（地圖上是大概位置）'
         : '<span class="no-coord">位置未取得，去前詢問</span>（還沒座標，地圖先移到所在區／城市中心）') +
     "</dd></div>" +
-    "<div><dt>時間</dt><dd>" + esc(p.hours) + "</dd></div>" +
-    "<div><dt>條件</dt><dd>" + esc(p.rule) + "</dd></div>" +
+    (isMissing(p.hours) ? "" : "<div><dt>時間</dt><dd>" + esc(p.hours) + "</dd></div>") +
+    (isMissing(p.rule) ? "" : "<div><dt>條件</dt><dd>" + esc(p.rule) + "</dd></div>") +
     "<div><dt>來源</dt><dd>" + sourceHtml + "</dd></div>" +
-    "<div><dt>最後更新</dt><dd>" + esc(p.lastRecord || "未取得") +
+    (isMissing(p.lastRecord) ? "" : "<div><dt>最後更新</dt><dd>" + esc(p.lastRecord) +
       (monthsSince(p.lastRecord) >= 12 ? '<span class="stale" style="margin-left:6px">久未更新，可能已不在</span>' : "") +
-      "</dd></div>" +
-    "</dl></div>" +
+      "</dd></div>") +
+    "</dl>" +
+    (missing.length ? '<div class="missing-line">'+esc(missing.join("、"))+'未取得，去前詢問</div>' : "") +
+    "</div>" +
     '<div class="sheet-actions">' +
     (c
-      ? '<button type="button" class="main-btn done" disabled>' + (isCoin ? "已收集" : "已蓋章") + (c.date ? "・" + esc(c.date) : "") + "</button>"
+      ? '<button type="button" class="main-btn done" id="unstampBtn" aria-label="取消紀錄：' + esc(p.name) + '">' + (isCoin ? "已收集" : "已蓋章") + (c.date ? "・" + esc(c.date) : "") + "（點按取消）</button>"
       : '<button type="button" class="main-btn" id="stampBtn" aria-label="' +
         (isCoin ? "收集到了：" : "蓋章：") + esc(p.name) + '" style="' +
         (isCoin
@@ -2687,6 +2763,8 @@ function renderDetail() {
   $("closeSheet").addEventListener("click", closeDetail);
   var stampBtn = $("stampBtn");
   if (stampBtn) stampBtn.addEventListener("click", function () { stamp(p); });
+  var unstampBtn = $("unstampBtn");
+  if (unstampBtn) unstampBtn.addEventListener("click", function () { unstamp(p); });
   $("photoBtn").addEventListener("click", function () { $("photoInput").click(); });
   $("photoInput").addEventListener("change", function (e) { onPhoto(e, p); });
   $("goneFromDetail").addEventListener("click", function () { reportGone(p); });
@@ -2697,6 +2775,32 @@ function renderDetail() {
     state.reportOpen = true;
     setTab("more");
   });
+}
+var confirmCallback=null;
+function showConfirm(title,text,buttons){
+  $("confirmTitle").textContent=title; $("confirmText").textContent=text;
+  var box=$("confirmActions"); box.innerHTML="";
+  buttons.forEach(function(b){ var btn=document.createElement("button"); btn.type="button"; btn.textContent=b.label;
+    if(b.danger)btn.className="danger"; if(b.wide)btn.classList.add("wide");
+    btn.addEventListener("click",function(){ $("confirmWrap").hidden=true; if(b.fn)b.fn(); }); box.appendChild(btn); });
+  $("confirmWrap").hidden=false;
+}
+function exportBackup(){
+  var blob=new Blob([JSON.stringify({collected:state.collected,theme:state.theme,showProgress:state.showProgress},null,2)],{type:"application/json"});
+  var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="chopchop-backup.json"; a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},1000); setNotice("備份已匯出");
+}
+function unstamp(p){
+  var prev=state.collected[p.id]; if(!prev)return;
+  showConfirm("取消這筆紀錄？","取消「"+p.name.replace("示意・","")+"」的"+(typeOf(p)==="紀念幣"?"收集":"蓋章")+"紀錄"+(prev.photo?"，照片也會一起移除":"")+"。",[
+    {label:"保留",fn:null},{label:"確定取消",danger:true,fn:function(){
+      delete state.collected[p.id];
+      if(!save("chopchop-collected",state.collected)){state.collected[p.id]=prev;setNotice("取消失敗，紀錄保留");return;}
+      collectedVersion++; filteredCache.clear(); state.justStamped=false;
+      setNotice("已取消紀錄："+p.name.replace("示意・",""));
+      renderDetail(); renderList(); renderPassport();
+      if(state.tab==="map")renderMap("select");
+    }}]);
 }
 function stamp(p) {
   if (state.collected[p.id]) return;
@@ -2829,8 +2933,10 @@ function locate(announce) {
         state.mapManualView = null;
         state.listViewport = null;
       }
-      renderList();
-      if (announce || movedFar) renderMap(); /* 定位小抖動不重掛地圖 */
+      if (!state.selectedId) {
+        renderList();
+        if (announce || movedFar) renderMap(); /* 定位小抖動不重掛地圖 */
+      } /* 詳情開著時定位晚回來不換清單、不拉地圖 */
     },
     function (err) {
       state.locating = false;
@@ -3167,23 +3273,18 @@ $("themeGrid").addEventListener("click", function (e) {
   applyTheme();
   if (state.tab === "map") renderMap();
 });
-$("exportBtn").addEventListener("click", function () {
-  var blob = new Blob([JSON.stringify(
-    { collected: state.collected, theme: state.theme, showProgress: state.showProgress }, null, 2
-  )], { type: "application/json" });
-  var a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "chopchop-backup.json";
-  a.click();
-  URL.revokeObjectURL(a.href);
-  setNotice("備份已匯出");
-});
+$("exportBtn").addEventListener("click", exportBackup);
 $("clearBtn").addEventListener("click", function () {
-  state.collected = {}; collectedVersion++; filteredCache.clear();
-  save("chopchop-collected", state.collected);
-  setNotice("蓋章紀錄已清除");
-  renderList();
-  renderPassport();
+  var ids=Object.keys(state.collected), photos=ids.filter(function(id){return state.collected[id]&&state.collected[id].photo;}).length;
+  if(!ids.length){ setNotice("目前沒有紀錄"); return; }
+  showConfirm("確定要取消所有紀錄？","共 "+ids.length+" 筆（含照片 "+photos+" 張），清除後無法復原。建議先匯出備份。",[
+    {label:"先匯出備份",wide:true,fn:exportBackup},
+    {label:"取消",fn:null},
+    {label:"確定清除",danger:true,fn:function(){
+      state.collected={}; collectedVersion++; filteredCache.clear();
+      save("chopchop-collected",state.collected); setNotice("蓋章紀錄已清除");
+      renderList(); renderPassport(); if(state.tab==="map")renderMap();
+    }}]);
 });
 
 /* ---------- 啟動 ---------- */
