@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v35">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v35">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v36">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v36">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -727,7 +727,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v35"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v36"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0, customVersion = 0, omamoriVersion = 0;
 var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
@@ -2935,7 +2935,7 @@ function renderDetail() {
         : '<span class="no-coord">位置未取得，去前詢問</span>') + "</dd></div>") +
     (isMissing(p.hours) ? "" : "<div><dt>時間</dt><dd>" + esc(p.hours) + "</dd></div>") +
     (isMissing(p.rule) ? "" : "<div><dt>條件</dt><dd>" + esc(p.rule) + "</dd></div>") +
-    "<div><dt>來源</dt><dd>" + sourceHtml + "</dd></div>" +
+    (urls.length ? "<div><dt>來源</dt><dd>" + sourceHtml + "</dd></div>" : "") +
     "</dl>" +
     (function(){ var same=points().filter(function(q){ return q.id!==p.id &&
         ((p.linkedSlug && q.linkedSlug===p.linkedSlug) ||
