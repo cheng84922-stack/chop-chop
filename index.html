@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v31">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v31">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v32">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v32">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -649,6 +649,15 @@
 
 var PLACE_CATS = ["宮廟", "店家", "公家機關"];
 var CONTENT_CATS = ["風景地標", "動物植物", "神明廟宇", "交通", "吉祥物／其他"];
+var CONTENT_SETS = {
+  "印章": CONTENT_CATS, "紀念幣": CONTENT_CATS,
+  "御守": ["交通", "健康", "戀愛", "學業", "限定"],
+  "紀念品": ["籤", "繪馬", "造型", "聯名", "特殊"]
+};
+var CONTENT_SET_ICON = { "交通":"car","健康":"shield","戀愛":"heart","學業":"book","限定":"star",
+  "籤":"sign","繪馬":"ema","造型":"cat","聯名":"link","特殊":"gift" };
+var CONTENT_SET_COLOR = { "交通":"#5f52c4","健康":"#2e8a45","戀愛":"#bf3527","學業":"#22709e","限定":"#c96a10",
+  "籤":"#bf3527","繪馬":"#c96a10","造型":"#7a5fa8","聯名":"#22709e","特殊":"#2e8a45" };
 var ITEM_TYPES = ["印章", "紀念幣", "御守", "紀念品"];
 var ITEM_LABEL = { "御守": "護身符/御守" };
 
@@ -673,6 +682,13 @@ var ICON_PATHS = {
   pin: '<path d="M12 21s-6.5-5.4-6.5-10.4a6.5 6.5 0 0 1 13 0C18.5 15.6 12 21 12 21Z"/><circle cx="12" cy="10.4" r="2.3"/>',
   omamori: '<path d="M9 3h6l-1 4h-4Z"/><path d="M8 7h8l1.5 12a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2Z"/><path d="M9.5 12h5"/>',
   gift: '<path d="M4 10h16v10H4Z"/><path d="M3 6h18v4H3ZM12 6v14"/><path d="M12 6a3 3 0 1 1 3-3c0 2-3 3-3 3Zm0 0a3 3 0 1 0-3-3c0 2 3 3 3 3Z"/>',
+  heart: '<path d="M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9Z"/>',
+  book: '<path d="M4 4h13a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3Z"/><path d="M4 17a3 3 0 0 1 3-3h13"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8Z"/>',
+  shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6Z"/><path d="m9 12 2 2 4-4"/>',
+  sign: '<path d="M7 3h10v18l-5-3-5 3Z"/><path d="M10 8h4"/>',
+  ema: '<path d="M12 3 21 8v11H3V8Z"/><circle cx="12" cy="13" r="3"/>',
+  link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 1 0-6-6l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 1 0 6 6L12.5 17.5"/>',
   route: '<circle cx="6" cy="19" r="2.4"/><circle cx="18" cy="5" r="2.4"/><path d="M6 16.6V9a3 3 0 0 1 3-3h3.6"/>'
 };
 var CONTENT_ICON = { "風景地標": "mountain", "動物植物": "paw", "神明廟宇": "landmark", "交通": "car", "吉祥物／其他": "cat" };
@@ -725,7 +741,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v31"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v32"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0, customVersion = 0, omamoriVersion = 0;
 var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
@@ -1084,7 +1100,7 @@ function fetchPublishedPoints(signal) {
    平安符、香火袋）；其餘進紀念品，含特色籤（標籤「籤」）、御朱印、繪馬、
    歐洲章類。有 stamp_point_slug 連結的借章點座標／地區／分類上地圖；
    未連結不猜座標，清單標位置未取得。 */
-var OMAMORI_FEATURES = ["御守","神社限定造型守","聯名守","平安符","香火袋"];
+var OMAMORI_FEATURES = ["御守","平安符","香火袋"];
 function omamoriTab(r){ return OMAMORI_FEATURES.indexOf(r.feature_category)>=0 ? "御守" : "紀念品"; }
 function priceTextOf(r){
   if (r.price_amount !== null && r.price_amount !== undefined && r.price_amount !== "") {
@@ -1103,8 +1119,19 @@ function rowToOmamori(r, bySlug){
   var content = ["御守","神社限定造型守","聯名守","平安符","香火袋","御朱印","繪馬","特色籤","廟宇紀念章"].indexOf(r.feature_category)>=0 ? "神明廟宇"
     : ["山屋章","國家公園章","風景郵戳"].indexOf(r.feature_category)>=0 ? "風景地標"
     : ["車站郵局章","朝聖章"].indexOf(r.feature_category)>=0 ? "交通" : "吉祥物／其他";
+  var catText = (r.category || "") + " " + (r.name_zh || "") + " " + (r.name_ja || "");
+  var subCats = [];
+  if (/交通|旅行|行車|運転/.test(catText)) subCats.push("交通");
+  if (/健康|病氣|病気|身體|身体|安產|安産|求子|長壽|長寿/.test(catText)) subCats.push("健康");
+  if (/結緣|縁結|良緣|良縁|戀愛|恋愛|姻緣/.test(catText)) subCats.push("戀愛");
+  if (/學業|学業|合格|考試|受験/.test(catText)) subCats.push("學業");
+  if (r.is_limited) subCats.push("限定");
+  var subCat = r.feature_category === "特色籤" ? "籤"
+    : r.feature_category === "繪馬" ? "繪馬"
+    : r.feature_category === "神社限定造型守" ? "造型"
+    : r.feature_category === "聯名守" ? "聯名" : "特殊";
   return {
-    id: "om-" + r.id, isOmamori: true, itemType: tab,
+    id: "om-" + r.id, isOmamori: true, itemType: tab, subCats: subCats, subCat: subCat, isLimited: !!r.is_limited,
     featureCategory: r.feature_category,
     featureLabel: r.feature_category === "特色籤" ? "籤" : r.feature_category,
     name: place + "・" + itemName,
@@ -1263,12 +1290,18 @@ function getPointIndex() {
   pointIndex = { ref: pts, byKey: byKey, byId: byId };
   return pointIndex;
 }
+function matchesContent(p) {
+  var c = state.contentCat;
+  if (c === "全部") return true;
+  if (state.itemType === "御守") return (p.subCats || []).indexOf(c) >= 0;
+  if (state.itemType === "紀念品") return p.subCat === c;
+  return p.contentCat === c;
+}
 function candidatePoints() {
   var idx = getPointIndex();
-  var key = state.itemType +
-    (state.placeCat !== "全部" ? "|" + state.placeCat : "") +
-    (state.contentCat !== "全部" ? "|" + state.contentCat : "");
-  return idx.byKey[key] || [];
+  return (idx.byKey[state.itemType] || []).filter(function (p) {
+    return (state.placeCat === "全部" || p.placeCat === state.placeCat) && matchesContent(p);
+  });
 }
 function origin() { return state.myPos || DEFAULT_CENTER; }
 function hasCondition() {
@@ -1459,18 +1492,18 @@ function renderPlaceRow() {
   }).join("");
 }
 function renderContentGrid() {
-  $("contentGrid").innerHTML = ["全部"].concat(CONTENT_CATS).map(function (c) {
+  var set = CONTENT_SETS[state.itemType] || CONTENT_CATS;
+  $("contentGrid").innerHTML = ["全部"].concat(set).map(function (c) {
     var active = state.contentCat === c;
-    var icon = c === "全部" ? "stamp" : CONTENT_ICON[c];
-    /* 上面類別框框統一橘色（選中金橘底），裡面的圖示和字用五類對應顏色，
-       和下面清單、地圖圖示同色；「全部」用金橘色，選中時深字。 */
-    var color = c === "全部"
-      ? (active ? "#2a1f0d" : "#e0aa4e")
-      : (active ? CONTENT_COLOR[c] : CONTENT_COLOR_BRIGHT[c]);
+    var icon = c === "全部" ? "stamp" : (CONTENT_ICON[c] || CONTENT_SET_ICON[c] || "cat");
+    var base = CONTENT_COLOR[c] || CONTENT_SET_COLOR[c] || "#c96a10";
+    var color = c === "全部" ? (active ? "#2a1f0d" : "#e0aa4e")
+      : (active ? base : (CONTENT_COLOR_BRIGHT[c] || base));
+    var label = c === "吉祥物／其他" ? "吉祥物" : c === "風景地標" ? "風景" : c === "動物植物" ? "動物" : c === "神明廟宇" ? "神明" : c;
     return '<button type="button" data-content-cat="' + c + '" aria-pressed="' + active +
-      '" aria-label="印章內容：' + c + '" style="color:' + color + '">' +
+      '" aria-label="內容：' + c + '" style="color:' + color + '">' +
       svgIcon(ICON_PATHS[icon], 18, color, active ? 2.2 : 1.8) +
-      "<span>" + (c === "吉祥物／其他" ? "吉祥物" : c) + "</span></button>";
+      "<span>" + label + "</span></button>";
   }).join("");
 }
 function renderLocateBtn() {
@@ -2898,7 +2931,7 @@ function renderDetail() {
     "<span>" + esc(p.district) + (p.placeCat && p.placeCat !== "未取得" ? "・" + esc(p.placeCat) : "") + "</span>" +
     '<span class="type-tag" style="border-color:' + contentColor(p) + ";color:" + contentColor(p) +
     ";background:" + contentColor(p) + '1f;display:inline-flex;align-items:center;gap:3px">' +
-    svgIcon(ICON_PATHS[CONTENT_ICON[p.contentCat]], 13, contentColor(p), 1.9) + esc(p.contentCat) + "</span>" +
+    svgIcon(ICON_PATHS[CONTENT_ICON[p.contentCat] || "cat"], 13, contentColor(p), 1.9) + esc(p.isOmamori ? (p.featureLabel || p.contentCat) : p.contentCat) + "</span>" +
     (dist !== null && dist !== undefined ? "<span>" + formatDist(dist) + "</span>" : "") +
     (p.isSample ? '<span class="sample-tag">示意</span>' : "") +
     (p.isCustom ? '<span class="custom-tag">我的地點</span>' : "") + "</p></div>" +
@@ -3495,6 +3528,7 @@ $("itemSwitch").addEventListener("click", function (e) {
   var btn = e.target.closest("[data-item-type]");
   if (!btn) return;
   state.itemType = btn.getAttribute("data-item-type");
+  state.contentCat = "全部";
   refreshMapTab();
 });
 $("placeRow").addEventListener("click", function (e) {
