@@ -236,7 +236,8 @@
   }
   .passport-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .progress-toggle { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dim); min-height: 44px; height: 44px; }
-  .progress-toggle input, .setting-check input { width: 24px; height: 24px; flex-shrink:0; accent-color: #c8402e; }
+  .progress-toggle input, .setting-check input { width:24px; height:24px; flex:0 0 24px; accent-color:#c8402e; margin:0; }
+  .setting-check span { flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #progressBox { flex-shrink: 0; padding-bottom: 6px; }
   .progress-nums { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); }
   .progress-track { margin-top: 2px; height: 6px; border-radius: 999px; background: var(--surface2); overflow: hidden; }
@@ -442,7 +443,7 @@
   .field-error { margin:0; font-size:12px; line-height:1.5; color:var(--accent-text); }
   .custom-tag { margin-left:4px; border:1px solid #57c46f; border-radius:999px; padding:0 4px; font-size:10px; color:#57c46f; vertical-align:1px; white-space:nowrap; }
   .custom-form { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
-  .custom-form input, .custom-form select { width:100%; border:1px solid var(--border); border-radius:6px; background:var(--surface2); color:var(--text); padding:6px 8px; font-size:16px; outline:none; height:44px; }
+  .custom-form input:not([type="checkbox"]), .custom-form select { width:100%; border:1px solid var(--border); border-radius:6px; background:var(--surface2); color:var(--text); padding:6px 8px; font-size:16px; outline:none; height:44px; }
   .custom-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .custom-actions button { height:44px; min-height:44px; border-radius:8px; border:1px solid var(--border); font-size:14px; font-weight:600; white-space:nowrap; }
   #saveCustomBtn { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
@@ -548,7 +549,7 @@
         <div class="title">設定</div>
         <div class="label">底色</div>
         <div class="theme-grid" id="themeGrid"></div>
-        <label class="setting-check">印章護照顯示進度
+        <label class="setting-check"><span>印章護照顯示進度</span>
           <input type="checkbox" id="progressToggle2" aria-label="設定顯示進度" />
         </label>
         <div class="backup-row">
@@ -559,7 +560,7 @@
       </div>
       <div class="card settings-card">
         <div class="title">我的地點</div>
-        <div class="label">自己發現的章，先存這支手機並送審核，通過才變正式章點；不進官方進度分母。新增按鈕在地圖搜尋框旁邊。</div>
+        <div class="label">先存手機，送審核通過才公開。</div>
         <div class="custom-form" id="customForm" hidden>
           <label class="field-label" for="cName">名稱（必填）</label>
           <input id="cName" placeholder="例如：巷口小廟" autocomplete="off" />
@@ -570,7 +571,7 @@
           <input id="cWhere" placeholder="例如：服務台旁" autocomplete="off" />
           <label class="field-label" for="cDesign">章面長相（可不填）</label>
           <input id="cDesign" placeholder="例如：紅色小廟＋貓" autocomplete="off" />
-          <label class="setting-check" style="margin-top:0">用目前位置
+          <label class="setting-check" style="margin-top:0"><span>用目前位置</span>
             <input type="checkbox" id="cUsePos" aria-label="用目前位置當座標" />
           </label>
           <div class="two-col">
@@ -578,10 +579,10 @@
             <input id="cLng" inputmode="decimal" placeholder="經度（可不填）" aria-label="經度" />
           </div>
           <p class="field-error" id="cCoordError" role="alert" hidden></p>
-          <label class="setting-check" style="margin-top:0">只存手機，不送審核
+          <label class="setting-check" style="margin-top:0"><span>只存手機，不送審核</span>
             <input type="checkbox" id="cLocalOnly" aria-label="只存手機不送審核" />
           </label>
-          <div class="label">不勾選：儲存後送審核，通過才公開成正式章點；審核前只有你看得到。離線會先存手機，連上自動送。</div>
+          <div class="label">不勾：送審核，通過才公開。</div>
           <div class="custom-actions">
             <button type="button" id="cancelCustomBtn">取消</button>
             <button type="button" id="saveCustomBtn">儲存地點</button>
