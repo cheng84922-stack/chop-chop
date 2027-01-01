@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v29">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v29">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v30">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v30">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -188,10 +188,15 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     box-shadow: 0 1px 5px rgba(0,0,0,0.45);
   }
+  .count-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 6px; flex-shrink:0; }
   #countLine {
-    flex-shrink: 0; margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    font-size: 12px; color: var(--dim);
+    flex:1 1 auto; min-width:0; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    font-size:12px; color:var(--dim); height:44px; display:flex; align-items:center;
   }
+  .ungot-toggle { flex:0 0 auto; display:flex; align-items:center; gap:6px; height:44px; min-height:44px;
+    padding:0 10px; border:1px solid var(--border); border-radius:999px; background:var(--surface);
+    font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer; }
+  .ungot-toggle input { width:24px; height:24px; flex-shrink:0; accent-color:#c8402e; margin:0; }
   #listWrap { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .points li { content-visibility: auto; contain-intrinsic-size: auto 56px; }
   * { -webkit-tap-highlight-color: transparent; }
@@ -486,7 +491,12 @@
       <input id="search" aria-label="搜尋地點" placeholder="搜尋地點或地區" autocomplete="off" />
       <button type="button" id="addCustomBtn" aria-label="新增我的地點">＋新增地點</button>
     </div>
-    <p id="countLine"></p>
+    <div class="count-row">
+      <p id="countLine"></p>
+      <label class="ungot-toggle">只看未蓋
+        <input type="checkbox" id="onlyUngot" aria-label="只看未蓋的章點" />
+      </label>
+    </div>
     <div class="fill">
       <div id="mapBox">
         <div id="mapCanvas"></div>
@@ -571,6 +581,8 @@
           <input id="cDistrict" placeholder="例如：臺北市・大同區" autocomplete="off" />
           <label class="field-label" for="cWhere">去哪蓋</label>
           <input id="cWhere" placeholder="例如：服務台旁" autocomplete="off" />
+          <label class="field-label" for="cDesign">章面長相（可不填）</label>
+          <input id="cDesign" placeholder="例如：紅色小廟＋貓" autocomplete="off" />
           <label class="setting-check" style="margin-top:0">用目前位置
             <input type="checkbox" id="cUsePos" aria-label="用目前位置當座標" />
           </label>
@@ -707,7 +719,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v29"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v30"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0, customVersion = 0;
 var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
@@ -945,6 +957,7 @@ function rowToPoint(r) {
     itemType: r.item_type === "紀念幣" ? "紀念幣" : "印章",
     coinPrice: r.coin_price_text || undefined,
     coinDesign: r.coin_design_text || undefined,
+    design: r.stamp_design_text || r.coin_design_text || undefined,
     name: r.name,
     city: city || undefined,
     district: [city, r.district].filter(Boolean).join("・") || "地區未取得",
@@ -1011,7 +1024,7 @@ function fetchPublishedPoints(signal) {
   function fetchPage(extra, offset) {
     return fetchWithTimeout(
       SUPABASE_URL + "/rest/v1/stamp_points?select=" + BASE +
-        (extra ? ",address,verification_note" : "") +
+        (extra === 2 ? ",address,verification_note,stamp_design_text" : extra ? ",address,verification_note" : "") +
         "&is_published=eq.true&order=last_recorded_update_date.desc.nullslast,id.asc&limit=" + PAGE + "&offset=" + offset,
       { signal: signal, headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + SUPABASE_PUBLISHABLE_KEY } },
       8000
@@ -1050,8 +1063,12 @@ function fetchPublishedPoints(signal) {
   }
   /* 只有欄位不存在（400）才退回基本欄位重抓；離線／逾時／其他錯誤
      不重跑第二次（離線重跑只是再等一次），直接退快照。 */
-  return run(true).catch(function (err) {
-    if (err && err.status === 400) return run(false);
+  /* stamp_design_text 欄位未建時先退一階（保留 address/約略判斷），再退基本欄位 */
+  return run(2).catch(function (err) {
+    if (err && err.status === 400) return run(1).catch(function (err2) {
+      if (err2 && err2.status === 400) return run(0);
+      throw err2;
+    });
     throw err;
   });
 }
@@ -1066,6 +1083,7 @@ var state = {
   passportRegion: load("chopchop-passport-region", "全部地區"),
   reports: load("chopchop-reports", []),
   customPoints: load("chopchop-custom-points", []),
+  onlyUngot: load("chopchop-only-ungot", false),
   reportError: "", detailError: "",
   itemType: "印章",
   placeCat: "全部",
@@ -1119,7 +1137,7 @@ state.customPoints = state.customPoints.filter(function (p) {
     contentCat: CONTENT_CATS.indexOf(p.contentCat)>=0?p.contentCat:"吉祥物／其他",
     itemType:"印章", series:"我的地點", lat:(typeof p.lat==="number"?p.lat:null),
     lng:(typeof p.lng==="number"?p.lng:null), status:"正常", condition:"未取得",
-    where:String(p.where||"未取得"), hours:"未取得", rule:"未取得",
+    where:String(p.where||"未取得"), design:String(p.design||"") || undefined, hours:"未取得", rule:"未取得",
     source:"自己新增", sourceUrls:[], lastRecord:String(p.lastRecord||""), isCustom:true,
     submitState:(["pending","sent","failed","local"].indexOf(p.submitState)>=0?p.submitState:"local"),
     submittedAt:String(p.submittedAt||"") };
@@ -1244,7 +1262,7 @@ var filteredCache = new Map(), FILTERED_CACHE_MAX = 32;
 function filtered() {
   var vp0 = state.listViewport;
   var cacheKey = [BUILD, dataVersion, collectedVersion, state.dataState, state.itemType, state.placeCat, state.contentCat,
-    normalizeSearch(state.search), customVersion, state.myPos ? state.myPos.lat + "," + state.myPos.lng : "",
+    normalizeSearch(state.search), customVersion, state.onlyUngot ? "ungot" : "all", state.myPos ? state.myPos.lat + "," + state.myPos.lng : "",
     vp0 ? [vp0.latMin, vp0.latMax, vp0.lngMin, vp0.lngMax].join(",") : ""].join("|");
   if (filteredCache.has(cacheKey)) {
     var hit = filteredCache.get(cacheKey);
@@ -1256,29 +1274,32 @@ function filtered() {
   while (filteredCache.size > FILTERED_CACHE_MAX) filteredCache.delete(filteredCache.keys().next().value);
   return result;
 }
+function ungotOnly(list) {
+  return state.onlyUngot ? list.filter(function (p) { return !state.collected[p.id]; }) : list;
+}
 function filteredUncached() {
   /* 使用者移動／縮放地圖或點聚合選到某一區後，清單跟著變成目前地圖
      範圍內的章點（保留印章／紀念幣、類別與搜尋篩選），依離地圖中心
      近到遠排；沒座標的章點不在地圖上，不進這個清單。 */
   if (state.listViewport) {
     var vp = state.listViewport;
-    return sortForList(mapFiltered().filter(function (p) {
+    return sortForList(ungotOnly(mapFiltered().filter(function (p) {
       return hasCoords(p) &&
         p.lat >= vp.latMin && p.lat <= vp.latMax &&
         p.lng >= vp.lngMin && p.lng <= vp.lngMax;
-    }), vp.center);
+    })), vp.center);
   }
   if (!hasCondition()) {
     var county = myCounty();
-    return sortForList(points().filter(function (p) {
+    return sortForList(ungotOnly(points().filter(function (p) {
       return typeOf(p) === state.itemType && (p.isCustom || pointCity(p) === county);
-    }), origin());
+    })), origin());
   }
   var q = normalizeSearch(state.search);
   var results = candidatePoints().filter(function (p) { return matchesSearch(p, q); });
   /* 有搜尋就依搜尋地區中心排（搜東京清單是東京、由東京中心往外），
      只選分類沒搜尋才依目前位置排；沒座標的一律排最後。 */
-  return sortForList(results, q === "" ? origin() : searchCenter(results));
+  return sortForList(ungotOnly(results), q === "" ? origin() : searchCenter(results));
 }
 /* 地圖用的篩選：和清單不同，不限制目前縣市。沒搜尋時顯示全部有座標
    章點（只依印章／紀念幣、地點分類、內容類別），縮小地圖看得到
@@ -1286,7 +1307,7 @@ function filteredUncached() {
    清單一起篩該區。清單維持 filtered() 的附近／目前縣市優先。 */
 function mapFiltered() {
   var q = normalizeSearch(state.search);
-  return candidatePoints().filter(function (p) { return matchesSearch(p, q); });
+  return ungotOnly(candidatePoints().filter(function (p) { return matchesSearch(p, q); }));
 }
 /* 依地圖目前畫面（中心＋縮放＋地圖框大小）算出經緯度範圍，
    清單就顯示這個範圍內的章點。 */
@@ -1393,7 +1414,6 @@ function listRowHtml(p, dist) {
     (p.isSample ? '<span class="sample-tag">示意</span>' : "") +
     (p.isCustom ? '<span class="custom-tag">我的地點</span>' : "") + "</span>" +
     '<span class="row-sub">' + esc(p.district) +
-    (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
     (!hasCoords(p) ? '<span class="no-coord">・位置未取得</span>'
       : isApproxPoint(p) ? '<span class="no-coord">・位置約略</span>' : "") +
     (isEventEnded(p) ? '<span class="stale">・已結束・可能還在</span>' : "") +
@@ -1443,7 +1463,9 @@ function renderList() {
     return;
   }
   if (!list.length) {
-    var msg = (state.itemType === "紀念幣" && coinCount === 0)
+    var msg = state.onlyUngot
+      ? "這裡的" + state.itemType + "都蓋完了，關掉「只看未蓋」看全部。"
+      : (state.itemType === "紀念幣" && coinCount === 0)
       ? "還沒有紀念幣資料，補上後會出現在這裡。"
       : state.listViewport
         ? "這個地圖範圍還沒有" + state.itemType + "，移動或縮小地圖試試。"
@@ -2738,7 +2760,6 @@ function renderClusterSheet(entry) {
         pointBadgeHtml(p) +
         '<span class="row-main"><span class="row-name">' + esc(p.name) + "</span>" +
         '<span class="row-sub">' + esc(p.district) +
-        (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
         (isApproxPoint(p) ? '<span class="no-coord">・位置約略</span>' : "") +
         (isEventEnded(p) ? '<span class="stale">・已結束・可能還在</span>' : "") +
         "</span></span>" +
@@ -2767,7 +2788,7 @@ function renderDetail() {
     : esc(p.source);
   function isMissing(v){ return !v || /^未取得/.test(String(v)); }
   var missing=[]; if(isMissing(p.hours))missing.push("時間"); if(isMissing(p.rule))missing.push("條件");
-  if(isCoin&&isMissing(p.coinPrice))missing.push("價格"); if(isCoin&&isMissing(p.coinDesign))missing.push("圖案");
+  if(isCoin&&isMissing(p.coinPrice))missing.push("價格");
   if(isMissing(p.lastRecord))missing.push("最後更新");
   var summary=[p.status, isMissing(p.where)?null:p.where, isMissing(p.hours)?null:p.hours].filter(Boolean).join("・");
   /* 位置約略／sharedCoords（或還沒座標）禁止導航：座標只是區／城市
@@ -2798,7 +2819,7 @@ function renderDetail() {
       (isEventEnded(p) ? '<span class="stale" style="margin-left:6px">已結束・可能還在，去前詢問</span>' : "") +
       (!isCoin && p.condition && p.condition!=="未取得" ? '<span style="margin-left:6px">章面' + esc(p.condition) + "</span>" : "") + "</dd></div>" +
     (isCoin && !isMissing(p.coinPrice) ? "<div><dt>價格</dt><dd>" + esc(p.coinPrice) + "</dd></div>" : "") +
-    (isCoin && !isMissing(p.coinDesign) ? "<div><dt>圖案</dt><dd>" + esc(p.coinDesign) + "</dd></div>" : "") +
+    (!isMissing(p.design) ? "<div><dt>章面長相</dt><dd>" + esc(p.design) + "</dd></div>" : "") +
     "<div><dt>" + (isCoin ? "在哪裡" : "去哪蓋") + "</dt><dd>" + esc(p.where) + "</dd></div>" +
     (p.address ? "<div><dt>地址</dt><dd>" + esc(p.address) + "</dd></div>" : "") +
     "<div><dt>地圖</dt><dd>" + (hasCoords(p) && !isApproxPoint(p)
@@ -3272,7 +3293,7 @@ function submitCustomPoint(p, quiet) {
       stamp_point_id: null, report_type: "新地點投稿", reported_status: "正常",
       stamp_condition: "未取得", review_status: "待審核",
       message: "[新地點投稿] " + JSON.stringify({ name:p.name, district:p.district, city:p.city,
-        where:p.where, lat:p.lat, lng:p.lng, client_id:p.id, build:BUILD })
+        where:p.where, design:p.design || null, lat:p.lat, lng:p.lng, client_id:p.id, build:BUILD })
     })
   }, 8000).then(function (res) {
     if (!res.ok) throw new Error("stamp_reports " + res.status);
@@ -3314,6 +3335,7 @@ function saveCustomPoint() {
     name:name, district:district, city:district.split("・")[0], placeCat:"店家",
     contentCat:"吉祥物／其他", itemType:"印章", series:"我的地點", lat:lat, lng:lng,
     status:"正常", condition:"未取得", where:$("cWhere").value.trim() || "未取得",
+    design:$("cDesign").value.trim() || undefined,
     hours:"未取得", rule:"未取得", source:"自己新增", sourceUrls:[],
     lastRecord:localDateStr(), isCustom:true,
     submitState:($("cLocalOnly").checked ? "local" : "pending"), submittedAt:"" };
@@ -3324,7 +3346,7 @@ function saveCustomPoint() {
   state.customPoints = next; customVersion++; dataVersion++; filteredCache.clear();
   distCache = { key:"", map:null };
   $("customForm").hidden = true;
-  $("cName").value = ""; $("cDistrict").value = ""; $("cWhere").value = "";
+  $("cName").value = ""; $("cDistrict").value = ""; $("cWhere").value = ""; $("cDesign").value = "";
   $("cLat").value = ""; $("cLng").value = ""; $("cUsePos").checked = false; $("cLocalOnly").checked = false;
   setNotice(point.submitState === "local" ? "已新增我的地點（只存手機）：" + name : "已新增我的地點，送審核中：" + name);
   state.itemType = "印章"; renderItemSwitch();
@@ -3405,6 +3427,13 @@ $("listWrap").addEventListener("click", function (e) {
   if (btn) openDetail(btn.getAttribute("data-open"));
 });
 $("addCustomBtn").addEventListener("click", openCustomForm);
+$("onlyUngot").checked = !!state.onlyUngot;
+$("onlyUngot").addEventListener("change", function (e) {
+  state.onlyUngot = !!e.target.checked;
+  save("chopchop-only-ungot", state.onlyUngot);
+  filteredCache.clear();
+  renderList(); renderMap();
+});
 $("cancelCustomBtn").addEventListener("click", function () { $("customForm").hidden = true; });
 $("saveCustomBtn").addEventListener("click", saveCustomPoint);
 $("customList").addEventListener("click", function (e) {
