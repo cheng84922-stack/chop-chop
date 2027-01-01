@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v26">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v26">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v27">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v27">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -31,7 +31,8 @@
   }
   button, select, input { font: inherit; }
   button { cursor: pointer; background: none; border: none; color: inherit; }
-  button, select, input:not([type="checkbox"]) { min-height: 2rem; }
+  button, select, input:not([type="checkbox"]) { min-height: 44px; }
+  button { overflow-wrap: anywhere; }
 
   #app {
     --bg: #17181c; --surface: #212228; --surface2: #2a2b33;
@@ -51,7 +52,7 @@
   }
   .banner button {
     flex-shrink: 0; border: 1px solid var(--border); border-radius: 999px;
-    padding: 1px 8px; color: var(--text); min-height: 32px;
+    padding: 1px 10px; color: var(--text); min-height: 44px; height: 44px;
   }
   #notice {
     margin: 0 0 6px; padding: 4px 8px; border-radius: 6px; flex-shrink: 0;
@@ -79,7 +80,7 @@
   }
   .item-switch button {
     display: flex; align-items: center; gap: 4px;
-    padding: 6px 10px; font-size: 14px; line-height: 1.25; min-height: 36px;
+    padding: 6px 10px; font-size: 14px; line-height: 1.25; min-height: 44px; height: 44px; white-space: nowrap;
   }
   .item-switch button[aria-pressed="true"] { font-weight: 700; }
   .place-row {
@@ -89,7 +90,7 @@
   .place-row::-webkit-scrollbar { display: none; }
   .chip {
     flex-shrink: 0; border-radius: 999px; padding: 4px 8px;
-    font-size: 12px; line-height: 1.25; min-height: 36px;
+    font-size: 12px; line-height: 1.25; min-height: 44px; height: 44px; white-space: nowrap;
     background: rgba(47,111,208,0.16); border: 1px solid rgba(47,111,208,0.55);
     color: var(--text);
   }
@@ -128,7 +129,7 @@
     display: flex; align-items: center; gap: 4px;
     border: 1px solid rgba(47,111,208,0.55); border-radius: 999px;
     background: var(--surface); color: var(--text);
-    padding: 6px 10px; font-size: 12px; font-weight: 600; min-height: 36px;
+    padding: 6px 10px; font-size: 12px; font-weight: 600; min-height: 44px; height: 44px; white-space: nowrap;
     box-shadow: 0 1px 5px rgba(0,0,0,0.35);
   }
   #locateBtn:disabled { opacity: 0.6; }
@@ -238,8 +239,8 @@
     padding: 4px 0; flex-shrink: 0;
   }
   .passport-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
-  .progress-toggle { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dim); min-height: 36px; }
-  .progress-toggle input, .setting-check input { width: 18px; height: 18px; accent-color: #c8402e; }
+  .progress-toggle { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dim); min-height: 44px; height: 44px; }
+  .progress-toggle input, .setting-check input { width: 24px; height: 24px; flex-shrink:0; accent-color: #c8402e; }
   #progressBox { flex-shrink: 0; padding-bottom: 6px; }
   .progress-nums { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); }
   .progress-track { margin-top: 2px; height: 6px; border-radius: 999px; background: var(--surface2); overflow: hidden; }
@@ -267,7 +268,7 @@
   .stamp-cell .dt { font-size: 9px; line-height: 1.25; }
   .passport-filters { display: flex; gap: 6px; flex-shrink: 0; padding: 2px 0 6px; }
   .passport-filters button, .passport-filters select {
-    height: 36px; min-height: 36px; border: 1px solid var(--border); border-radius: 999px;
+    height: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: 999px;
     background: var(--surface); color: var(--text); font-size: 13px; line-height: 1;
     padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
@@ -279,12 +280,12 @@
   .passport-home { flex-shrink: 0; padding: 0 0 6px; }
   .passport-recent { display: flex; gap: 6px; padding-top: 6px; }
   .passport-recent button, .passport-region-row {
-    height: 32px; min-height: 32px; border: 1px solid var(--border); border-radius: 999px;
+    height: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: 999px;
     background: var(--surface); color: var(--text); font-size: 12px; line-height: 1;
     padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .passport-recent button { flex: 1 1 0; min-width: 0; text-align: center; }
-  .passport-recent .empty-recent { flex: 1; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--dim); }
+  .passport-recent .empty-recent { flex: 1; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--dim); }
   .passport-regions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 6px; }
   .passport-region-row { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; }
   .passport-region-row[aria-pressed="true"] { border-color: var(--accent); font-weight: 700; }
@@ -333,12 +334,12 @@
   .theme-grid { margin-top: 4px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   .theme-grid button {
     border-radius: 6px; border: 1px solid var(--border);
-    padding: 6px 4px; font-size: 12px; min-height: 40px;
+    padding: 6px 4px; font-size: 12px; min-height: 44px; height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .theme-grid button[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; border-width: 2px; }
   .setting-check {
     margin-top: 8px; display: flex; align-items: center; justify-content: space-between;
-    font-size: 14px; min-height: 40px;
+    font-size: 14px; min-height: 44px; height: 44px;
   }
   .backup-row { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .backup-row button { border-radius: 6px; padding: 8px; font-size: 14px; min-height: 44px; }
@@ -394,7 +395,7 @@
   .type-tag { border: 1px solid; border-radius: 999px; padding: 0 4px; font-size: 10px; font-weight: 600; }
   #closeSheet {
     flex-shrink: 0; border-radius: 999px; background: var(--surface2);
-    padding: 4px 10px; font-size: 12px; min-height: 36px;
+    padding: 4px 12px; font-size: 12px; min-height: 44px; height: 44px; white-space: nowrap;
   }
   .sheet-body { position: relative; margin-top: 8px; }
   .sheet-photo { margin-bottom: 8px; max-height: 160px; width: 100%; border-radius: 8px; object-fit: cover; display: block; }
@@ -429,7 +430,7 @@
     padding: 10px 12px; font-size: 14px; min-height: 48px;
   }
   #goneFromDetail { margin-top: 8px; }
-  #reportFromDetail { width: 100%; padding: 6px; font-size: 12px; color: var(--dim); min-height: 40px; }
+  #reportFromDetail { width: 100%; padding: 6px; font-size: 12px; color: var(--dim); min-height: 44px; height: 44px; }
   .maps-actions { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .maps-actions a {
     display: flex; align-items: center; justify-content: center; gap: 4px;
@@ -437,14 +438,38 @@
     color: var(--text); text-decoration: none;
     padding: 8px 6px; font-size: 14px; font-weight: 600; min-height: 44px;
   }
+  .empty-state { border:1px solid var(--border); border-radius:8px; background:var(--surface); padding:14px 12px; }
+  .empty-state p { margin:0 0 10px; font-size:14px; line-height:1.6; color:var(--dim); }
+  .empty-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .empty-actions button { height:44px; min-height:44px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); color:var(--text); font-size:14px; font-weight:600; padding:0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .field-label { display:block; font-size:12px; color:var(--dim); margin:2px 0 -2px; }
+  .field-error { margin:0; font-size:12px; line-height:1.5; color:var(--accent-text); }
+  .custom-tag { margin-left:4px; border:1px solid #57c46f; border-radius:999px; padding:0 4px; font-size:10px; color:#57c46f; vertical-align:1px; white-space:nowrap; }
+  .custom-form { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+  .custom-form input, .custom-form select { width:100%; border:1px solid var(--border); border-radius:6px; background:var(--surface2); color:var(--text); padding:6px 8px; font-size:16px; outline:none; height:44px; }
+  .custom-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .custom-actions button { height:44px; min-height:44px; border-radius:8px; border:1px solid var(--border); font-size:14px; font-weight:600; white-space:nowrap; }
+  #saveCustomBtn { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  #addCustomBtn { width:100%; height:44px; min-height:44px; margin-top:8px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); font-size:14px; font-weight:600; }
+  .custom-list { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:4px; }
+  .custom-list li { display:flex; align-items:center; gap:8px; min-height:44px; border-radius:6px; background:var(--surface2); padding:4px 6px 4px 10px; font-size:13px; }
+  .custom-list .nm { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .custom-list button { height:44px; min-height:44px; padding:0 10px; border-radius:6px; border:1px solid var(--border); font-size:12px; white-space:nowrap; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+  }
 </style>
 </head>
 <body>
 <div id="app">
   <p class="banner" id="demoEmpty" hidden>資料庫已接上，還沒有正式章點，先看示意資料。</p>
   <p class="banner" id="demoError" hidden>
-    <span>資料庫連不上，先看示意資料。</span>
+    <span>資料庫連不上，先看示意資料；紀錄照常存手機。</span>
     <button type="button" id="retryBtn" aria-label="重新連線資料庫">重試</button>
+  </p>
+  <p class="banner" id="offlineBanner" hidden>
+    <span>目前離線，先看已存資料；蓋章紀錄照常存手機。</span>
+    <button type="button" id="offlineRetryBtn" aria-label="重新連線">重試</button>
   </p>
   <p id="notice" role="status" hidden></p>
 
@@ -501,7 +526,9 @@
           <span>回報章況</span><span class="chev icon" id="reportChev"></span>
         </button>
         <div class="report-body" id="reportBody" hidden>
+          <label class="field-label" for="rPoint">章點</label>
           <select id="rPoint" aria-label="回報章點"></select>
+          <p class="field-error" id="reportError" role="alert" hidden></p>
           <div class="two-col">
             <select id="rStatus" aria-label="回報可否蓋章">
               <option>正常</option><option>維護中</option><option>已撤除</option>
@@ -530,6 +557,33 @@
           <button type="button" id="clearBtn">清除紀錄</button>
         </div>
         <p class="data-note" id="dataNote"></p>
+      </div>
+      <div class="card settings-card">
+        <div class="title">我的地點</div>
+        <div class="label">自己發現的章，存這支手機，不進官方進度分母。</div>
+        <button type="button" id="addCustomBtn">＋新增我的地點</button>
+        <div class="custom-form" id="customForm" hidden>
+          <label class="field-label" for="cName">名稱（必填）</label>
+          <input id="cName" placeholder="例如：巷口小廟" autocomplete="off" />
+          <p class="field-error" id="cNameError" role="alert" hidden></p>
+          <label class="field-label" for="cDistrict">地區</label>
+          <input id="cDistrict" placeholder="例如：臺北市・大同區" autocomplete="off" />
+          <label class="field-label" for="cWhere">去哪蓋</label>
+          <input id="cWhere" placeholder="例如：服務台旁" autocomplete="off" />
+          <label class="setting-check" style="margin-top:0">用目前位置
+            <input type="checkbox" id="cUsePos" aria-label="用目前位置當座標" />
+          </label>
+          <div class="two-col">
+            <input id="cLat" inputmode="decimal" placeholder="緯度（可不填）" aria-label="緯度" />
+            <input id="cLng" inputmode="decimal" placeholder="經度（可不填）" aria-label="經度" />
+          </div>
+          <p class="field-error" id="cCoordError" role="alert" hidden></p>
+          <div class="custom-actions">
+            <button type="button" id="cancelCustomBtn">取消</button>
+            <button type="button" id="saveCustomBtn">儲存地點</button>
+          </div>
+        </div>
+        <ul class="custom-list" id="customList"></ul>
       </div>
     </div>
   </section>
@@ -648,8 +702,9 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v26"; window.CHOPCHOP_BUILD = BUILD;
-var dataVersion = 0, collectedVersion = 0;
+var BUILD = "2027-01-02-v27"; window.CHOPCHOP_BUILD = BUILD;
+var dataVersion = 0, collectedVersion = 0, customVersion = 0;
+var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
   if (got === BUILD) return true;
   var msg = "版本不一致（" + part + "），請點更新整包重抓";
@@ -1005,6 +1060,8 @@ var state = {
   passportType: load("chopchop-passport-type", "全部"),
   passportRegion: load("chopchop-passport-region", "全部地區"),
   reports: load("chopchop-reports", []),
+  customPoints: load("chopchop-custom-points", []),
+  reportError: "", detailError: "",
   itemType: "印章",
   placeCat: "全部",
   contentCat: "全部",
@@ -1048,11 +1105,28 @@ function collectedTs(p) {
   return isFinite(ts) && ts > 0 ? ts : null;
 }
 
+if (!Array.isArray(state.customPoints)) state.customPoints = [];
+state.customPoints = state.customPoints.filter(function (p) {
+  return p && typeof p.id === "string" && p.id.indexOf("custom-") === 0 && p.name;
+}).map(function (p) {
+  return { id:p.id, name:String(p.name), district:String(p.district||"我的地區"), city:String(p.city||""),
+    placeCat: PLACE_CATS.indexOf(p.placeCat)>=0?p.placeCat:"店家",
+    contentCat: CONTENT_CATS.indexOf(p.contentCat)>=0?p.contentCat:"吉祥物／其他",
+    itemType:"印章", series:"我的地點", lat:(typeof p.lat==="number"?p.lat:null),
+    lng:(typeof p.lng==="number"?p.lng:null), status:"正常", condition:"未取得",
+    where:String(p.where||"未取得"), hours:"未取得", rule:"未取得",
+    source:"自己新增", sourceUrls:[], lastRecord:String(p.lastRecord||""), isCustom:true };
+});
+var pointsCache = { base:null, custom:-1, merged:null };
 function points() {
-  if (state.dataState === "live" || state.dataState === "snapshot") return state.livePoints;
-  if (state.dataState === "loading") return [];
-  return POINTS;
+  var base = (state.dataState === "live" || state.dataState === "snapshot") ? state.livePoints
+    : state.dataState === "loading" ? [] : POINTS;
+  if (!state.customPoints.length) return base;
+  if (pointsCache.base === base && pointsCache.custom === customVersion) return pointsCache.merged;
+  pointsCache = { base:base, custom:customVersion, merged:base.concat(state.customPoints) };
+  return pointsCache.merged;
 }
+function officialPoints() { return points().filter(function(p){ return !p.isCustom; }); }
 /* 篩選索引：資料載入後建一次，篩選只看對應桶，不每次掃全表；
    搜尋正規化字串也先算好。多語言搜尋索引（日文原名／譯名）先想不做：
    之後在這裡加 _searchAlt 欄位即可，不動篩選介面。
@@ -1163,7 +1237,7 @@ var filteredCache = new Map(), FILTERED_CACHE_MAX = 32;
 function filtered() {
   var vp0 = state.listViewport;
   var cacheKey = [BUILD, dataVersion, collectedVersion, state.dataState, state.itemType, state.placeCat, state.contentCat,
-    normalizeSearch(state.search), state.myPos ? state.myPos.lat + "," + state.myPos.lng : "",
+    normalizeSearch(state.search), customVersion, state.myPos ? state.myPos.lat + "," + state.myPos.lng : "",
     vp0 ? [vp0.latMin, vp0.latMax, vp0.lngMin, vp0.lngMax].join(",") : ""].join("|");
   if (filteredCache.has(cacheKey)) {
     var hit = filteredCache.get(cacheKey);
@@ -1190,7 +1264,7 @@ function filteredUncached() {
   if (!hasCondition()) {
     var county = myCounty();
     return sortForList(points().filter(function (p) {
-      return typeOf(p) === state.itemType && pointCity(p) === county;
+      return typeOf(p) === state.itemType && (p.isCustom || pointCity(p) === county);
     }), origin());
   }
   var q = normalizeSearch(state.search);
@@ -1309,7 +1383,8 @@ function listRowHtml(p, dist) {
     (got ? (typeOf(p) === "紀念幣" ? "（已收集）" : "（已蓋章）") : "") + '">' +
     pointBadgeHtml(p) +
     '<span class="row-main"><span class="row-name">' + esc(p.name) +
-    (p.isSample ? '<span class="sample-tag">示意</span>' : "") + "</span>" +
+    (p.isSample ? '<span class="sample-tag">示意</span>' : "") +
+    (p.isCustom ? '<span class="custom-tag">我的地點</span>' : "") + "</span>" +
     '<span class="row-sub">' + esc(p.district) +
     (d !== null && d !== undefined ? "・" + formatDist(d) : "") +
     (!hasCoords(p) ? '<span class="no-coord">・位置未取得</span>'
@@ -1355,7 +1430,9 @@ function renderList() {
   if (listRender.observer) { listRender.observer.disconnect(); listRender.observer = null; }
   if (state.dataState === "loading") {
     listRender = { sig: "", list: [], shown: 0, observer: null, ids: {} };
-    wrap.innerHTML = '<p class="empty">章點載入中，馬上就好…</p>';
+    wrap.innerHTML = '<div class="empty-state"><p>章點載入中，馬上就好…</p>' +
+      '<div class="empty-actions"><button type="button" data-empty-action="retry">重新載入</button>' +
+      '<button type="button" data-empty-action="add-custom">新增我的地點</button></div></div>';
     return;
   }
   if (!list.length) {
@@ -1369,7 +1446,9 @@ function renderList() {
             ? myCounty() + "還沒有" + state.itemType + "資料，搜尋其他地區試試。"
             : "這個組合還沒有資料，換個分類試試。");
     listRender = { sig: "", list: [], shown: 0, observer: null, ids: {} };
-    wrap.innerHTML = '<p class="empty">' + esc(msg) + "</p>";
+    wrap.innerHTML = '<div class="empty-state"><p>' + esc(msg) + '</p><div class="empty-actions">' +
+      (searchLabel ? '<button type="button" data-empty-action="clear-search">清除搜尋</button>' : '<button type="button" data-empty-action="locate">回目前位置</button>') +
+      '<button type="button" data-empty-action="add-custom">新增我的地點</button></div></div>';
     return;
   }
   /* 分批渲染：首批 60 列，捲到底附近再加 60；同一篩選重繪保留已展開列數 */
@@ -2065,7 +2144,7 @@ function renderMap(source) {
         Math.cos(state.mapFocus.lat * Math.PI / 180);
       var target = { lat: state.mapFocus.lat - latShift2, lng: state.mapFocus.lng };
       var opts = Object.assign({}, lastMapOptions,
-        { center: target, zoom: keepZoom, __animate: true });
+        { center: target, zoom: keepZoom, __animate: !REDUCED_MOTION });
       try {
         if (!mapHandle.update(opts)) throw new Error("map update failed");
       } catch (e) { onMapUnavailable(); return; }
@@ -2222,7 +2301,7 @@ function renderMap(source) {
     lastMapOptions = mapOptions;
     if (canUpdateMap) {
       /* 點清單／搜尋飛過去用動畫；手勢縮放後聚合更新相機幾乎不動 */
-      mapOptions.__animate = !!(state.mapFocus || state.mapToSearch);
+      mapOptions.__animate = !REDUCED_MOTION && !!(state.mapFocus || state.mapToSearch);
       if (!mapHandle.update(mapOptions)) throw new Error("map update failed");
       window.__chopchopMapUpdates = (window.__chopchopMapUpdates || 0) + 1;
     } else {
@@ -2302,7 +2381,7 @@ function renderPassportHome(pts) {
   var box = $("passportHome");
   if (!box) return;
   /* 最近蓋的 3 個：有時間戳新→舊，無時間戳依日期新→舊接後 */
-  var recent = pts.filter(function (p) { return state.collected[p.id]; }).sort(function (a, b) {
+  var recent = points().filter(function (p) { return state.collected[p.id]; }).sort(function (a, b) {
     var ta = collectedTs(a), tb = collectedTs(b);
     if (ta !== null && tb !== null && ta !== tb) return tb - ta;
     if ((ta === null) !== (tb === null)) return ta === null ? 1 : -1;
@@ -2345,29 +2424,29 @@ function renderPassportHome(pts) {
 }
 var passportSigCache = "";
 function renderPassport() {
-  var pts = points();
+  var pts = points(), official = officialPoints();
   var sig = [pts.length, state.showProgress, state.passportType, state.passportRegion,
-    typeof passportShown !== "undefined" ? passportShown : 0,
+    typeof passportShown !== "undefined" ? passportShown : 0, customVersion,
     Object.keys(state.collected).length,
     collectedVersion].join("|");
   if (sig === passportSigCache && $("passportBody").innerHTML) return;
   passportSigCache = sig;
   var collectedCount = 0;
-  pts.forEach(function (p) { if (state.collected[p.id]) collectedCount++; });
+  official.forEach(function (p) { if (state.collected[p.id]) collectedCount++; });
   $("progressToggle").checked = state.showProgress;
   $("progressToggle2").checked = state.showProgress;
   $("progressBox").hidden = !state.showProgress;
   if (state.showProgress) {
     /* 標明是全部（印章＋紀念幣，不受下方篩選影響）；
        未集滿不顯示 100%（四捨五入會把 99.6% 變 100%） */
-    var pct = pts.length ? Math.round(collectedCount / pts.length * 100) : 0;
-    if (collectedCount < pts.length && pct > 99) pct = 99;
-    $("progressNums").textContent = "全部 " + collectedCount + " / " + pts.length;
+    var pct = official.length ? Math.round(collectedCount / official.length * 100) : 0;
+    if (collectedCount < official.length && pct > 99) pct = 99;
+    $("progressNums").textContent = "全部 " + collectedCount + " / " + official.length;
     $("progressPct").textContent = pct + "%";
     $("progressBar").style.width =
-      (pts.length ? Math.min(collectedCount < pts.length ? 99 : 100,
-        collectedCount / pts.length * 100) : 0) + "%";
-    renderPassportHome(pts);
+      (official.length ? Math.min(collectedCount < official.length ? 99 : 100,
+        collectedCount / official.length * 100) : 0) + "%";
+    renderPassportHome(official);
   }
   /* 地區清單依目前資料長出來；選的地區消失就回到全部地區 */
   var regions = [], regionSeen = {};
@@ -2424,7 +2503,7 @@ function renderPassport() {
 
 /* ---------- 回報／設定 ---------- */
 function renderReportOptions() {
-  var pts = points();
+  var pts = officialPoints();
   var sel = $("rPoint");
   var idx = getPointIndex();
   var value = idx.byId[state.rPoint] ? state.rPoint : (pts[0] ? pts[0].id : "");
@@ -2433,7 +2512,7 @@ function renderReportOptions() {
   if (!state.reportOpen) show = pts.filter(function (p) { return p.id === value; });
   else {
     /* 展開時只建目前清單前 300 個（幾千個 option 會卡），目前選的一定在內 */
-    show = filtered().slice(0, 300);
+    show = filtered().filter(function(p){return !p.isCustom;}).slice(0, 300);
     if (!show.some(function (p) { return p.id === value; }) && idx.byId[value])
       show = [idx.byId[value]].concat(show);
   }
@@ -2478,6 +2557,9 @@ function renderMore() {
   $("reportBody").hidden = !state.reportOpen;
   renderReportOptions();
   renderReports();
+  var re = $("reportError");
+  re.textContent = state.reportError || ""; re.hidden = !state.reportError;
+  renderCustomList();
   $("dataNote").textContent = "蓋章紀錄存這支手機・" +
     (state.dataState === "live" ? "章點來自正式資料庫"
       : state.dataState === "snapshot"
@@ -2701,7 +2783,8 @@ function renderDetail() {
     ";background:" + contentColor(p) + '1f;display:inline-flex;align-items:center;gap:3px">' +
     svgIcon(ICON_PATHS[CONTENT_ICON[p.contentCat]], 13, contentColor(p), 1.9) + esc(p.contentCat) + "</span>" +
     (dist !== null && dist !== undefined ? "<span>" + formatDist(dist) + "</span>" : "") +
-    (p.isSample ? '<span class="sample-tag">示意</span>' : "") + "</p></div>" +
+    (p.isSample ? '<span class="sample-tag">示意</span>' : "") +
+    (p.isCustom ? '<span class="custom-tag">我的地點</span>' : "") + "</p></div>" +
     '<button type="button" id="closeSheet" aria-label="關閉詳情">關閉</button></div>' +
     '<div class="sheet-body">' +
     (summary ? '<div class="detail-summary">'+esc(summary)+'</div>' : "") +
@@ -2752,13 +2835,16 @@ function renderDetail() {
         svgIcon(ICON_PATHS.route, 16, contentColor(p), 1.9) + "導航過去</a>"
       : "") +
     "</div>" +
-    '<button type="button" class="gone-btn" id="goneFromDetail"' +
+    (state.detailError ? '<p class="field-error" role="alert" style="margin-top:8px">' + esc(state.detailError) + "</p>" : "") +
+    (p.isCustom
+      ? '<button type="button" class="gone-btn" id="deleteCustomBtn" aria-label="刪除我的地點：' + esc(p.name) + '">刪除我的地點</button>'
+      : '<button type="button" class="gone-btn" id="goneFromDetail"' +
     (state.sendingReport || hasReportedGone(p) ? " disabled" : "") +
     ' aria-label="' + (hasReportedGone(p) ? "已回報" + goneLabel(p) + "，待審核" : goneLabel(p) + "，一鍵回報") + '">' +
     (state.sendingReport ? "送出中…"
       : hasReportedGone(p) ? "已回報「" + goneLabel(p) + "」・待審核"
       : "「" + goneLabel(p) + "」一鍵回報") + "</button>" +
-    '<button type="button" id="reportFromDetail">' + (isCoin ? "狀況不對？回報 →" : "章況不對？回報 →") + "</button>";
+    '<button type="button" id="reportFromDetail">' + (isCoin ? "狀況不對？回報 →" : "章況不對？回報 →") + "</button>");
   wrap.hidden = false;
   $("closeSheet").addEventListener("click", closeDetail);
   var stampBtn = $("stampBtn");
@@ -2767,8 +2853,12 @@ function renderDetail() {
   if (unstampBtn) unstampBtn.addEventListener("click", function () { unstamp(p); });
   $("photoBtn").addEventListener("click", function () { $("photoInput").click(); });
   $("photoInput").addEventListener("change", function (e) { onPhoto(e, p); });
-  $("goneFromDetail").addEventListener("click", function () { reportGone(p); });
-  $("reportFromDetail").addEventListener("click", function () {
+  var goneBtn = $("goneFromDetail");
+  if (goneBtn) goneBtn.addEventListener("click", function () { reportGone(p); });
+  var delBtn = $("deleteCustomBtn");
+  if (delBtn) delBtn.addEventListener("click", function () { deleteCustomPoint(p); });
+  var repBtn = $("reportFromDetail");
+  if (repBtn) repBtn.addEventListener("click", function () {
     state.rPoint = p.id;
     state.selectedId = null;
     $("sheetWrap").hidden = true;
@@ -2786,7 +2876,7 @@ function showConfirm(title,text,buttons){
   $("confirmWrap").hidden=false;
 }
 function exportBackup(){
-  var blob=new Blob([JSON.stringify({collected:state.collected,theme:state.theme,showProgress:state.showProgress},null,2)],{type:"application/json"});
+  var blob=new Blob([JSON.stringify({collected:state.collected,customPoints:state.customPoints,theme:state.theme,showProgress:state.showProgress},null,2)],{type:"application/json"});
   var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="chopchop-backup.json"; a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href);},1000); setNotice("備份已匯出");
 }
@@ -2878,7 +2968,7 @@ function onPhoto(e, p) {
       /* 存不下就回復原狀並明說未存，不假成功 */
       if (prev) state.collected[p.id] = prev;
       else delete state.collected[p.id];
-      setNotice("照片存不下（紀錄空間已滿），照片未存");
+      state.detailError = "照片存不下（紀錄空間已滿），照片未存。"; setNotice(state.detailError);
       renderDetail();
       return;
     }
@@ -2889,7 +2979,7 @@ function onPhoto(e, p) {
     if (state.tab === "passport") renderPassport();
     if (state.tab === "map" && isNewCollected) renderMap();
   }).catch(function () {
-    setNotice("這張照片讀不到，照片未存，請換一張再試");
+    state.detailError = "這張照片讀不到，照片未存，請換一張再試。"; renderDetail(); setNotice(state.detailError);
   });
 }
 
@@ -3027,6 +3117,12 @@ function warmSnapshotCache() {
     });
   }).catch(function () { go(); });
 }
+function updateOfflineBanner() {
+  var off = typeof navigator !== "undefined" && navigator.onLine === false;
+  $("offlineBanner").hidden = !off;
+}
+window.addEventListener("offline", updateOfflineBanner);
+window.addEventListener("online", function () { updateOfflineBanner(); setNotice("已連上網路"); });
 function loadPoints() {
   try { var cssV = getComputedStyle(document.documentElement).getPropertyValue("--chopchop-build").trim().replace(/["']/g,""); if (cssV) checkBuild("map.css", cssV); } catch(e) {}
   var seq = ++loadSeq;
@@ -3096,9 +3192,12 @@ function sendReport(p, rStatus, rCondition, note, successMsg, onSuccess) {
       condition: rCondition, note: note, state: "待審核"
     });
     save("chopchop-reports", state.reports);
+    state.reportError = ""; state.detailError = "";
     if (onSuccess) onSuccess();
     setNotice(successMsg);
   }).catch(function () {
+    state.reportError = "回報送出失敗，填的內容還在，請檢查網路再試一次。";
+    state.detailError = state.reportError;
     setNotice("回報送出失敗，請檢查網路再試一次");
   }).then(function () {
     state.sendingReport = false;
@@ -3113,10 +3212,13 @@ function selectedReportPoint() {
 }
 function submitReport() {
   if (!selectedReportPoint()) {
-    setNotice(state.dataState === "loading"
-      ? "章點載入中，稍後再回報" : "目前沒有可回報的章點");
+    state.reportError = state.dataState === "loading"
+      ? "章點載入中，稍後再回報。" : "目前沒有可回報的章點，換個地區或先新增我的地點。";
+    renderMore(); $("rPoint").focus();
+    setNotice(state.reportError);
     return;
   }
+  state.reportError = "";
   sendReport(selectedReportPoint(), $("rStatus").value, $("rCondition").value,
     $("rNote").value.trim(), "回報已送出，待審核",
     function () { $("rNote").value = ""; });
@@ -3128,6 +3230,77 @@ function reportGone(p) {
   if (hasReportedGone(p)) return;
   sendReport(p, "已撤除", "未取得", goneLabel(p) + "（一鍵回報）",
     "已回報「" + goneLabel(p) + "」：" + p.name.replace("示意・", "") + "，待審核");
+}
+
+/* ---------- 我的地點（localStorage） ---------- */
+function renderCustomList() {
+  var ul = $("customList"); if (!ul) return;
+  ul.innerHTML = state.customPoints.map(function (p) {
+    return '<li><span class="nm">' + esc(p.name) + (state.collected[p.id] ? "・已蓋章" : "") + '</span>' +
+      '<button type="button" data-custom-open="' + esc(p.id) + '">看詳情</button>' +
+      '<button type="button" data-custom-delete="' + esc(p.id) + '">刪除</button></li>';
+  }).join("");
+}
+function fieldError(id, msg) { var el = $(id); el.textContent = msg || ""; el.hidden = !msg; }
+function openCustomForm() {
+  setTab("more");
+  $("customForm").hidden = false;
+  $("cName").focus();
+}
+function saveCustomPoint() {
+  var name = $("cName").value.trim();
+  fieldError("cNameError", ""); fieldError("cCoordError", "");
+  if (!name) { fieldError("cNameError", "請填名稱，填的內容不會消失。"); $("cName").focus(); return; }
+  var lat = null, lng = null;
+  if ($("cUsePos").checked) {
+    if (!state.myPos) { fieldError("cCoordError", "還沒定位成功：先回地圖點「點我定位」，或取消勾選改填座標／不填。"); return; }
+    lat = state.myPos.lat; lng = state.myPos.lng;
+  } else if ($("cLat").value.trim() || $("cLng").value.trim()) {
+    lat = Number($("cLat").value); lng = Number($("cLng").value);
+    if (!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      fieldError("cCoordError", "座標要成對填，緯度 -90～90、經度 -180～180；不填也可以。"); $("cLat").focus(); return;
+    }
+  }
+  var district = $("cDistrict").value.trim() || "我的地區";
+  var point = { id:"custom-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8),
+    name:name, district:district, city:district.split("・")[0], placeCat:"店家",
+    contentCat:"吉祥物／其他", itemType:"印章", series:"我的地點", lat:lat, lng:lng,
+    status:"正常", condition:"未取得", where:$("cWhere").value.trim() || "未取得",
+    hours:"未取得", rule:"未取得", source:"自己新增", sourceUrls:[],
+    lastRecord:localDateStr(), isCustom:true };
+  var next = state.customPoints.concat([point]);
+  if (!save("chopchop-custom-points", next)) {
+    fieldError("cCoordError", "存不下（手機紀錄空間已滿），地點未存，填的內容還在。"); return;
+  }
+  state.customPoints = next; customVersion++; dataVersion++; filteredCache.clear();
+  distCache = { key:"", map:null };
+  $("customForm").hidden = true;
+  $("cName").value = ""; $("cDistrict").value = ""; $("cWhere").value = "";
+  $("cLat").value = ""; $("cLng").value = ""; $("cUsePos").checked = false;
+  setNotice("已新增我的地點：" + name);
+  state.itemType = "印章"; renderItemSwitch();
+  setTab("map"); renderList(); renderMap();
+  openDetail(point.id);
+}
+function deleteCustomPoint(p) {
+  showConfirm("刪除我的地點？", "刪除「" + p.name + "」" +
+    (state.collected[p.id] ? "，蓋章紀錄與照片也會一起移除" : "") + "。", [
+    { label:"保留", fn:null },
+    { label:"確定刪除", danger:true, fn:function () {
+      var next = state.customPoints.filter(function (x) { return x.id !== p.id; });
+      var prevCollected = state.collected[p.id];
+      delete state.collected[p.id];
+      if (!save("chopchop-custom-points", next) || !save("chopchop-collected", state.collected)) {
+        if (prevCollected) state.collected[p.id] = prevCollected;
+        setNotice("刪除失敗，地點保留"); return;
+      }
+      state.customPoints = next; customVersion++; dataVersion++; collectedVersion++;
+      filteredCache.clear(); distCache = { key:"", map:null };
+      state.selectedId = null; state.mapFocus = null; $("sheetWrap").hidden = true;
+      setNotice("已刪除我的地點：" + p.name);
+      renderList(); renderPassport(); renderMore();
+      if (state.tab === "map") renderMap();
+    }}]);
 }
 
 /* ---------- 事件 ---------- */
@@ -3169,8 +3342,29 @@ $("contentGrid").addEventListener("click", function (e) {
   refreshMapTab();
 });
 $("listWrap").addEventListener("click", function (e) {
+  var act = e.target.closest("[data-empty-action]");
+  if (act) {
+    var a = act.getAttribute("data-empty-action");
+    if (a === "retry") loadPoints();
+    else if (a === "clear-search") { $("search").value = ""; applySearch(""); }
+    else if (a === "add-custom") openCustomForm();
+    else if (a === "locate") locate(true);
+    return;
+  }
   var btn = e.target.closest("[data-open]");
   if (btn) openDetail(btn.getAttribute("data-open"));
+});
+$("addCustomBtn").addEventListener("click", openCustomForm);
+$("cancelCustomBtn").addEventListener("click", function () { $("customForm").hidden = true; });
+$("saveCustomBtn").addEventListener("click", saveCustomPoint);
+$("customList").addEventListener("click", function (e) {
+  var open = e.target.closest("[data-custom-open]");
+  if (open) { setTab("map"); openDetail(open.getAttribute("data-custom-open")); return; }
+  var del = e.target.closest("[data-custom-delete]");
+  if (del) {
+    var p = getPointIndex().byId[del.getAttribute("data-custom-delete")];
+    if (p) deleteCustomPoint(p);
+  }
 });
 $("listWrap").addEventListener("scroll", function () {
   var w = $("listWrap");
@@ -3213,6 +3407,7 @@ $("passportBody").addEventListener("click", function (e) {
 });
 $("locateBtn").addEventListener("click", function () { locate(true); });
 $("retryBtn").addEventListener("click", loadPoints);
+$("offlineRetryBtn").addEventListener("click", loadPoints);
 $("tabNav").addEventListener("click", function (e) {
   var btn = e.target.closest("[data-tab]");
   if (btn) setTab(btn.getAttribute("data-tab"));
@@ -3277,7 +3472,7 @@ $("exportBtn").addEventListener("click", exportBackup);
 $("clearBtn").addEventListener("click", function () {
   var ids=Object.keys(state.collected), photos=ids.filter(function(id){return state.collected[id]&&state.collected[id].photo;}).length;
   if(!ids.length){ setNotice("目前沒有紀錄"); return; }
-  showConfirm("確定要取消所有紀錄？","共 "+ids.length+" 筆（含照片 "+photos+" 張），清除後無法復原。建議先匯出備份。",[
+  showConfirm("確定要取消所有紀錄？","共 "+ids.length+" 筆（含照片 "+photos+" 張），清除後無法復原。我的地點不會刪。建議先匯出備份。",[
     {label:"先匯出備份",wide:true,fn:exportBackup},
     {label:"取消",fn:null},
     {label:"確定清除",danger:true,fn:function(){
@@ -3302,6 +3497,7 @@ renderContentGrid();
 renderLocateBtn();
 renderList();
 renderMap();
+updateOfflineBanner();
 loadPoints();
 locate(false);
 </script>
