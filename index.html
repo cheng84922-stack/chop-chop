@@ -17,8 +17,8 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="ChopChop 集章地圖" />
 <meta name="twitter:description" content="臺灣、日本、韓國集章點地圖，找附近的紀念章與紀念幣，蓋過的收進印章護照。" />
-<link rel="stylesheet" href="map.css?v=2027-01-02-v33">
-<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v33">
+<link rel="stylesheet" href="map.css?v=2027-01-02-v34">
+<link rel="preload" as="script" href="map-lib.js?v=2027-01-02-v34">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -188,15 +188,6 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     box-shadow: 0 1px 5px rgba(0,0,0,0.45);
   }
-  .count-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 6px; flex-shrink:0; }
-  #countLine {
-    flex:1 1 auto; min-width:0; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-    font-size:12px; color:var(--dim); height:44px; display:flex; align-items:center;
-  }
-  .ungot-toggle { flex:0 0 auto; display:flex; align-items:center; gap:6px; height:44px; min-height:44px;
-    padding:0 10px; border:1px solid var(--border); border-radius:999px; background:var(--surface);
-    font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer; }
-  .ungot-toggle input { width:24px; height:24px; flex-shrink:0; accent-color:#c8402e; margin:0; }
   #listWrap { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .points li { content-visibility: auto; contain-intrinsic-size: auto 56px; }
   * { -webkit-tap-highlight-color: transparent; }
@@ -491,12 +482,6 @@
       <input id="search" aria-label="搜尋地點" placeholder="店家/神社/廟" autocomplete="off" />
       <button type="button" id="addCustomBtn" aria-label="新增我的地點">＋新增</button>
     </div>
-    <div class="count-row">
-      <p id="countLine"></p>
-      <label class="ungot-toggle"><span id="ungotLabel">只看未蓋</span>
-        <input type="checkbox" id="onlyUngot" aria-label="只看未蓋的章點" />
-      </label>
-    </div>
     <div class="fill">
       <div id="mapBox">
         <div id="mapCanvas"></div>
@@ -741,7 +726,7 @@ var STATUS_COLOR = {
 };
 
 /* Supabase（publishable key 公開金鑰，靠 RLS 保護：只能讀已發布、回報只能新增待審核） */
-var BUILD = "2027-01-02-v33"; window.CHOPCHOP_BUILD = BUILD;
+var BUILD = "2027-01-02-v34"; window.CHOPCHOP_BUILD = BUILD;
 var dataVersion = 0, collectedVersion = 0, customVersion = 0, omamoriVersion = 0;
 var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function checkBuild(part, got) {
@@ -1195,7 +1180,6 @@ var state = {
   passportRegion: load("chopchop-passport-region", "全部地區"),
   reports: load("chopchop-reports", []),
   customPoints: load("chopchop-custom-points", []),
-  onlyUngot: load("chopchop-only-ungot", false),
   reportError: "", detailError: "",
   itemType: "印章",
   placeCat: "全部",
@@ -1381,7 +1365,7 @@ var filteredCache = new Map(), FILTERED_CACHE_MAX = 32;
 function filtered() {
   var vp0 = state.listViewport;
   var cacheKey = [BUILD, dataVersion, collectedVersion, state.dataState, state.itemType, state.placeCat, state.contentCat,
-    normalizeSearch(state.search), customVersion, state.onlyUngot ? "ungot" : "all", state.myPos ? state.myPos.lat + "," + state.myPos.lng : "",
+    normalizeSearch(state.search), customVersion, state.myPos ? state.myPos.lat + "," + state.myPos.lng : "",
     vp0 ? [vp0.latMin, vp0.latMax, vp0.lngMin, vp0.lngMax].join(",") : ""].join("|");
   if (filteredCache.has(cacheKey)) {
     var hit = filteredCache.get(cacheKey);
@@ -1393,16 +1377,13 @@ function filtered() {
   while (filteredCache.size > FILTERED_CACHE_MAX) filteredCache.delete(filteredCache.keys().next().value);
   return result;
 }
-function ungotOnly(list) {
-  return state.onlyUngot ? list.filter(function (p) { return !state.collected[p.id]; }) : list;
-}
 function filteredUncached() {
   /* 使用者移動／縮放地圖或點聚合選到某一區後，清單跟著變成目前地圖
      範圍內的章點（保留印章／紀念幣、類別與搜尋篩選），依離地圖中心
      近到遠排；沒座標的章點不在地圖上，不進這個清單。 */
   if (state.listViewport) {
     var vp = state.listViewport;
-    return sortForList(ungotOnly(mapFiltered().filter(function (p) {
+    return sortForList((mapFiltered().filter(function (p) {
       return hasCoords(p) &&
         p.lat >= vp.latMin && p.lat <= vp.latMax &&
         p.lng >= vp.lngMin && p.lng <= vp.lngMax;
@@ -1410,9 +1391,9 @@ function filteredUncached() {
   }
   if (!hasCondition()) {
     if (state.itemType === "御守" || state.itemType === "紀念品")
-      return sortForList(ungotOnly(candidatePoints()), origin());
+      return sortForList((candidatePoints()), origin());
     var county = myCounty();
-    return sortForList(ungotOnly(points().filter(function (p) {
+    return sortForList((points().filter(function (p) {
       return typeOf(p) === state.itemType && (p.isCustom || pointCity(p) === county);
     })), origin());
   }
@@ -1420,7 +1401,7 @@ function filteredUncached() {
   var results = candidatePoints().filter(function (p) { return matchesSearch(p, q); });
   /* 有搜尋就依搜尋地區中心排（搜東京清單是東京、由東京中心往外），
      只選分類沒搜尋才依目前位置排；沒座標的一律排最後。 */
-  return sortForList(ungotOnly(results), q === "" ? origin() : searchCenter(results));
+  return sortForList((results), q === "" ? origin() : searchCenter(results));
 }
 /* 地圖用的篩選：和清單不同，不限制目前縣市。沒搜尋時顯示全部有座標
    章點（只依印章／紀念幣、地點分類、內容類別），縮小地圖看得到
@@ -1428,7 +1409,7 @@ function filteredUncached() {
    清單一起篩該區。清單維持 filtered() 的附近／目前縣市優先。 */
 function mapFiltered() {
   var q = normalizeSearch(state.search);
-  return ungotOnly(candidatePoints().filter(function (p) { return matchesSearch(p, q); }));
+  return (candidatePoints().filter(function (p) { return matchesSearch(p, q); }));
 }
 /* 依地圖目前畫面（中心＋縮放＋地圖框大小）算出經緯度範圍，
    清單就顯示這個範圍內的章點。 */
@@ -1571,14 +1552,6 @@ function renderList() {
   var seenIds = {}, list = filtered().filter(function(p){ if(seenIds[p.id]) return false; seenIds[p.id]=1; return true; }), dist = distById();
   var coinCount = (getPointIndex().byKey["紀念幣"] || []).length;
   var searchLabel = state.search.trim();
-  /* 數量列用完整篩選結果計數，不用已畫出的列數 */
-  $("countLine").textContent = state.dataState === "loading"
-    ? "章點載入中…"
-    : (state.listViewport ? "此範圍"
-      : searchLabel ? "「" + (searchLabel.length > 8 ? searchLabel.slice(0, 8) + "…" : searchLabel) + "」清單"
-      : !hasCondition() ? myCounty() + "清單" : "") +
-      list.length + "個" + (state.itemType === "紀念幣" ? "紀念幣點" : state.itemType === "印章" ? "章點" : (ITEM_LABEL[state.itemType]||state.itemType) + "品項");
-  $("ungotLabel").textContent = state.itemType === "印章" ? "只看未蓋" : "只看未收";
   var wrap = $("listWrap");
   if (listRender.observer) { listRender.observer.disconnect(); listRender.observer = null; }
   if (state.dataState === "loading") {
@@ -1589,9 +1562,7 @@ function renderList() {
     return;
   }
   if (!list.length) {
-    var msg = state.onlyUngot
-      ? "這裡的" + state.itemType + "都收完了，關掉「只看未收」看全部。"
-      : (state.itemType === "紀念幣" && coinCount === 0)
+    var msg = (state.itemType === "紀念幣" && coinCount === 0)
       ? "還沒有紀念幣資料，補上後會出現在這裡。"
       : state.listViewport
         ? "這個地圖範圍還沒有" + state.itemType + "，移動或縮小地圖試試。"
@@ -3559,13 +3530,6 @@ $("listWrap").addEventListener("click", function (e) {
   if (btn) openDetail(btn.getAttribute("data-open"));
 });
 $("addCustomBtn").addEventListener("click", function(){ openCustomForm(state.search); });
-$("onlyUngot").checked = !!state.onlyUngot;
-$("onlyUngot").addEventListener("change", function (e) {
-  state.onlyUngot = !!e.target.checked;
-  save("chopchop-only-ungot", state.onlyUngot);
-  filteredCache.clear();
-  renderList(); renderMap();
-});
 $("cancelCustomBtn").addEventListener("click", function () { $("customForm").hidden = true; });
 $("saveCustomBtn").addEventListener("click", saveCustomPoint);
 $("customList").addEventListener("click", function (e) {
